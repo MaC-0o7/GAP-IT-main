@@ -24,7 +24,6 @@ export function HomeGridScan({
   const [theme, setTheme] = useState<ActiveTheme | null>(null);
   const [dpr, setDpr] = useState<number | undefined>(undefined);
   const [ready, setReady] = useState(false);
-  const [reducedMotion, setReducedMotion] = useState(false);
   const [heroVisible, setHeroVisible] = useState(false);
 
   useEffect(() => {
@@ -49,14 +48,6 @@ export function HomeGridScan({
       media.removeEventListener("change", updateDpr);
       window.removeEventListener("resize", updateDpr);
     };
-  }, []);
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updateMotionPreference = () => setReducedMotion(media.matches);
-    updateMotionPreference();
-    media.addEventListener("change", updateMotionPreference);
-    return () => media.removeEventListener("change", updateMotionPreference);
   }, []);
 
   useEffect(() => {
@@ -100,8 +91,8 @@ export function HomeGridScan({
 
   const dark = theme === "dark";
   const surface = dark
-    ? "radial-gradient(ellipse at 50% 40%, #1A1333 0%, #0F081F 55%, #05020C 100%)"
-    : "radial-gradient(ellipse at 50% 40%, #0F766E 0%, #134E4A 100%)";
+    ? "radial-gradient(ellipse at 50% 40%, #1C2541 0%, #0B132B 55%, #050A18 100%)"
+    : "radial-gradient(ellipse at 50% 40%, #ECFEFF 0%, #FFFFFF 100%)";
 
   return (
     <div
@@ -109,17 +100,18 @@ export function HomeGridScan({
       className="home-grid-scan"
       style={theme ? { background: surface } : undefined}
     >
-      {ready && !reducedMotion && (
+      {ready && (
         <GridScan
+          autoScan
           cells={8}
-          clickEffect="none"
+          clickEffect="ping"
           depth={3}
           dpr={dpr}
-          interactive={false}
+          interactive
           lightMode={!dark}
-          linesColor={dark ? "#7c3aed" : "#ffffff"}
+          linesColor={dark ? "#7c3aed" : "#06B6D4"}
           paused={!active || !heroVisible}
-          scanColor={dark ? "#ffffff" : "#0fd795"}
+          scanColor={dark ? "#ffffff" : "#DC2626"}
           scanDelay={1.6}
           scanDuration={2.4}
         />

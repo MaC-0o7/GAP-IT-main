@@ -10,6 +10,7 @@ import {
 } from "next/font/google";
 import { cookies } from "next/headers";
 import Script from "next/script";
+import { ClickSparkProvider } from "@/components/effects/click-spark-provider";
 import { SiteBackgrounds } from "@/components/SiteBackgrounds";
 import { LanguageProvider } from "@/lib/i18n/provider";
 import { isLanguage } from "@/lib/i18n/types";
@@ -106,8 +107,10 @@ export default async function RootLayout({
     </head>
     <body>
       <LanguageProvider initialLanguage={initialLanguage}>
-        <SiteBackgrounds />
-        {children}
+        <ClickSparkProvider>
+          <SiteBackgrounds />
+          {children}
+        </ClickSparkProvider>
       </LanguageProvider>
     </body>
   </html>

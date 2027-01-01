@@ -47,7 +47,7 @@ export function SiteBackgrounds() {
         <LightGridBackground active={lightActive} />
       </div>
     <div className={`site-background-layer site-background-dark ${darkBackgroundActive ? "is-active" : ""}`}>
-      <HomeGridScan active={darkBackgroundActive} observeHero={pathname === "/"} />
+      <HomeGridScan active={darkBackgroundActive} observeHero={false} />
       </div>
     </div>
   );

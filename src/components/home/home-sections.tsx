@@ -150,7 +150,7 @@ export function HomeProblemSolution() {
 export function HomeFeatures() {
   const { t, language } = useT();
   return (
-    <HomeSection className="home-features-section" id="features" labelledBy="home-features-title">
+    <HomeSection className="home-features-section" id="home-feature-summary" labelledBy="home-features-title">
       <SectionHeading eyebrow="home.featuresEyebrow" title="home.featuresTitle" id="home-features-title" />
       <div className="home-feature-grid">
         {featureCards.map(({ title, description }, index) => (

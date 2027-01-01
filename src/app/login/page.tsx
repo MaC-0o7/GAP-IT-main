@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { AnimatedThemeToggler } from "@/registry/magicui/animated-theme-toggler";
+import { useClickSpark } from "@/components/effects/click-spark-provider";
 import BorderGlow from "@/components/reactbits/BorderGlow/BorderGlow";
 import { LoadingScreen } from "@/components/auth/loading-screen";
 import { LanguageSelector } from "@/components/ui/language-selector";
@@ -22,6 +23,7 @@ function returnPath(): string {
 
 export default function LoginPage() {
   const { t, language } = useT();
+  const { sparkFromElement } = useClickSpark();
   const [username, setUsername] = useState(demoAccounts[0]?.username ?? "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -35,6 +37,7 @@ export default function LoginPage() {
   const [mascotState, setMascotState] = useState<"idle" | "walking" | "happy" | "sad">("idle");
   const [isDark, setIsDark] = useState(false);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const signInButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (readDemoSession()) {
@@ -94,6 +97,7 @@ export default function LoginPage() {
       setError(t("auth.signInError"));
       return;
     }
+    sparkFromElement(signInButtonRef.current);
     window.dispatchEvent(new Event("gap-it-session-change"));
     setAttempts(0);
     setMascotState("happy");
@@ -191,7 +195,7 @@ export default function LoginPage() {
             {capsLock && <p className="text-xs text-amber-700 dark:text-amber-300">{t("auth.capsLock")}</p>}
             {error && <p role="alert" className="rounded-xl bg-[var(--danger-surface)] p-3 text-sm text-[var(--danger)]">{error}</p>}
             {locked && <p role="status" className="text-sm font-semibold text-[var(--danger)]">{t("auth.locked", { seconds: new Intl.NumberFormat(language === "ta" ? "ta-IN-u-nu-tamldec" : language === "hi" ? "hi-IN-u-nu-deva" : "en-IN-u-nu-latn").format(remaining) })}</p>}
-            <button className="min-h-12 w-full rounded-xl bg-[var(--primary)] px-5 font-bold text-[var(--on-primary)] transition-colors hover:bg-[var(--primary-dark)] disabled:cursor-not-allowed disabled:opacity-50" disabled={locked || loadingStatus === "loading"} type="submit">{t("auth.signIn")}</button>
+            <button className="min-h-12 w-full rounded-xl bg-[var(--primary)] px-5 font-bold text-[var(--on-primary)] transition-colors hover:bg-[var(--primary-dark)] disabled:cursor-not-allowed disabled:opacity-50" data-no-spark disabled={locked || loadingStatus === "loading"} ref={signInButtonRef} type="submit">{t("auth.signIn")}</button>
           </form>
           </div>
         </BorderGlow>

@@ -61,7 +61,7 @@ export default function AboutCta() {
             <button
             aria-controls="about"
             aria-expanded={aboutOpen}
-            className="min-h-11 max-w-[calc(100vw-2rem)] rounded-full border border-white/50 bg-[#0F081F]/90 px-6 py-2 text-center font-semibold text-white shadow-lg backdrop-blur-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            className="min-h-11 max-w-[calc(100vw-2rem)] rounded-full border border-white/50 bg-[var(--about-control-bg)] px-6 py-2 text-center font-semibold text-white shadow-lg backdrop-blur-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 id="about-trigger"
                 onClick={openAboutExperience}
               type="button"
@@ -75,7 +75,7 @@ export default function AboutCta() {
         aria-label={revealed ? t("aboutExperience.hideButton") : t("aboutExperience.showButton")}
         aria-expanded={revealed}
         aria-controls="about-cta-actions"
-        className="grid size-12 place-items-center rounded-full border border-white/50 bg-[#0F081F]/90 text-white shadow-lg backdrop-blur-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className="grid size-12 place-items-center rounded-full border border-white/50 bg-[var(--about-control-bg)] text-white shadow-lg backdrop-blur-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         onClick={() => setRevealed((value) => !value)}
         type="button"
       >

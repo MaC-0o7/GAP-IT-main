@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { motion } from "motion/react";
 import {
   IconActivity,
@@ -39,8 +39,10 @@ import {
   type WorkspaceSectionId,
 } from "@/lib/auth/permissions";
 import { StatefulButton } from "@/components/ui/stateful-button";
+import { Switch } from "@/components/ui/primitives";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog } from "@/components/ui/dialog";
+import { useClickSpark } from "@/components/effects/click-spark-provider";
 import { useT } from "@/lib/i18n/provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 
@@ -292,6 +294,8 @@ export function WorkspaceModule({
   onUnsavedChange,
 }: Props) {
   const { t, language } = useT();
+  const { effectsOn, preferenceReady, setEffectsOn, sparkFromElement } = useClickSpark();
+  const confirmationButtonRef = useRef<HTMLButtonElement>(null);
   const can = (action: PermissionAction) =>
     roleCan(role, WORKSPACE_SECTION_PERMISSIONS[activeSection], action);
   const updateRangeStart = (
@@ -546,7 +550,17 @@ export function WorkspaceModule({
     return () => window.clearInterval(timer);
   }, [language]);
 
-  const exportMeasurements = (filename: string) => {
+  const exportCsvWithSpark = (
+    filename: string,
+    rows: Record<string, string | number | null>[],
+    button: HTMLButtonElement,
+    emptyMessage: string,
+  ) => {
+    if (!downloadCsv(filename, rows)) setNotice(emptyMessage);
+    else sparkFromElement(button);
+  };
+
+  const exportMeasurements = (filename: string, button: HTMLButtonElement) => {
     const rows = filteredMeasurements.map((item) => {
       const part = partByNumber.get(item.partNumber);
       return {
@@ -566,7 +580,27 @@ export function WorkspaceModule({
         status: item.status,
       };
     });
-    if (!downloadCsv(filename, rows)) setNotice("No matching records to export.");
+    exportCsvWithSpark(filename, rows, button, "No matching records to export.");
+  };
+
+  const exportReport = (button: HTMLButtonElement) => {
+    const rows = reportMeasurements.map((item) => {
+      const part = partByNumber.get(item.partNumber);
+      return {
+        timestamp: item.timestamp,
+        measurementId: item.id,
+        partNumber: item.partNumber,
+        batchId: item.batchId,
+        characteristic: item.characteristic,
+        value: item.value,
+        unit: item.unit,
+        nominal: part?.nominal ?? "",
+        lsl: part?.lsl ?? "",
+        usl: part?.usl ?? "",
+        status: item.status,
+      };
+    });
+    exportCsvWithSpark("gap-it-spc-report.csv", rows, button, "No report records to export.");
   };
 
   const toggleInstrument = (id: string) => {
@@ -639,10 +673,12 @@ export function WorkspaceModule({
     if (!confirmation) return;
     if (confirmation.type === "resolve") {
       updateEventStatus(confirmation.eventId, "resolved");
+      sparkFromElement(confirmationButtonRef.current);
     } else {
       setData(createDemoData());
       setSettingsDirty(false);
       setNotice(t("common.demoResetNotice"));
+      sparkFromElement(confirmationButtonRef.current);
     }
     setConfirmation(null);
   };
@@ -733,6 +769,22 @@ export function WorkspaceModule({
     )
     .sort((left, right) => right.timestamp.localeCompare(left.timestamp));
   const traceRecords = traceSearched ? matchingTrace : [];
+  const exportTraceability = (button: HTMLButtonElement) => {
+    const rows = traceRecords.map((item) => ({
+      timestamp: item.timestamp,
+      measurementId: item.id,
+      partNumber: item.partNumber,
+      batchId: item.batchId,
+      serialNumber: item.serialNumber,
+      characteristic: item.characteristic,
+      value: item.value,
+      unit: item.unit,
+      instrumentId: item.instrumentId,
+      operator: item.operator,
+      status: item.status,
+    }));
+    exportCsvWithSpark("gap-it-traceability.csv", rows, button, "Search traceability records before exporting.");
+  };
 
   const shell = (title: string, description: string, content: React.ReactNode) => (
     <motion.div
@@ -757,6 +809,7 @@ export function WorkspaceModule({
       {content}
       <Dialog
         cancelLabel={t("dialog.cancel")}
+        confirmButtonRef={confirmationButtonRef}
         confirmLabel={t("dialog.confirm")}
         description={
           confirmation?.type === "resolve"
@@ -976,7 +1029,7 @@ export function WorkspaceModule({
               <OverviewCardHeader
                 action={t("dashboard.latestSix")}
                 eyebrow={t("dashboard.workspaceFeed")}
-                eyebrowClassName="text-[var(--secondary)]"
+                eyebrowClassName="text-[var(--secondary-text)]"
                 title={t("dashboard.latestActivity")}
               />
               {activity.length ? (
@@ -1092,7 +1145,7 @@ export function WorkspaceModule({
             </div>
             <div className="flex flex-wrap gap-2">
               {live && can("start") && <button aria-pressed={streaming} className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold text-white ${streaming ? "bg-rose-600 hover:bg-rose-700" : "bg-emerald-600 hover:bg-emerald-700"}`} onClick={() => setStreaming((value) => !value)} type="button">{streaming ? <><IconActivity className="size-4" /> {t("measurements.pauseStream")}</> : <><IconActivity className="size-4" /> {t("measurements.startStream")}</>}</button>}
-              {can("export") && <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200" onClick={() => exportMeasurements(live ? "gap-it-live-measurements.csv" : "gap-it-measurement-history.csv")} type="button"><IconDownload className="size-4" /> {t("measurements.csv")}</button>}
+              {can("export") && <button className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200" data-no-spark onClick={(event) => exportMeasurements(live ? "gap-it-live-measurements.csv" : "gap-it-measurement-history.csv", event.currentTarget)} type="button"><IconDownload className="size-4" /> {t("measurements.csv")}</button>}
             </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
@@ -1214,8 +1267,8 @@ export function WorkspaceModule({
               {ucl !== null && <line x1="42" x2="735" y1={y(ucl)} y2={y(ucl)} stroke="var(--secondary)" strokeDasharray="3 4" />}
               {lcl !== null && <line x1="42" x2="735" y1={y(lcl)} y2={y(lcl)} stroke="var(--secondary)" strokeDasharray="3 4" />}
               <line x1="42" x2="735" y1={y(part?.usl ?? maxAxis)} y2={y(part?.usl ?? maxAxis)} stroke="var(--danger)" strokeDasharray="5 4" /><line x1="42" x2="735" y1={y(part?.nominal ?? 0)} y2={y(part?.nominal ?? 0)} stroke="var(--primary)" strokeDasharray="4 4" /><line x1="42" x2="735" y1={y(part?.lsl ?? minAxis)} y2={y(part?.lsl ?? minAxis)} stroke="var(--danger)" strokeDasharray="5 4" />
-              {ucl !== null && <text x="4" y={y(ucl) - 4} fill="var(--secondary)" fontSize="10">UCL</text>}
-              {lcl !== null && <text x="4" y={y(lcl) - 4} fill="var(--secondary)" fontSize="10">LCL</text>}
+              {ucl !== null && <text x="4" y={y(ucl) - 4} fill="var(--secondary-text)" fontSize="10">UCL</text>}
+              {lcl !== null && <text x="4" y={y(lcl) - 4} fill="var(--secondary-text)" fontSize="10">LCL</text>}
               <text x="4" y={y(part?.usl ?? maxAxis) - 4} fill="var(--danger)" fontSize="10">USL</text><text x="4" y={y(part?.nominal ?? 0) - 4} fill="var(--primary)" fontSize="10">Nominal</text><text x="4" y={y(part?.lsl ?? minAxis) - 4} fill="var(--danger)" fontSize="10">LSL</text>
               {points.length > 1 && <polyline fill="none" stroke="var(--primary)" strokeWidth="2" points={points.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />}
               {points.map((value, index) => <circle key={index} cx={x(index)} cy={y(value)} r="3.2" fill={value < (part?.lsl ?? -Infinity) || value > (part?.usl ?? Infinity) ? "var(--danger)" : value < (lcl ?? -Infinity) || value > (ucl ?? Infinity) ? "var(--secondary)" : "var(--primary)"} />)}
@@ -1230,7 +1283,7 @@ export function WorkspaceModule({
              <line x1="42" x2="735" y1={movingRangeY(movingRangeMean)} y2={movingRangeY(movingRangeMean)} stroke="var(--primary)" strokeDasharray="4 4" />
              {movingRanges.length > 1 && <polyline fill="none" stroke="var(--secondary)" strokeWidth="2" points={movingRanges.slice(-40).map((value, index, shown) => `${42 + index / Math.max(shown.length - 1, 1) * 693},${movingRangeY(value)}`).join(" ")} />}
              {movingRanges.slice(-40).map((value, index, shown) => <circle aria-label={`Moving range ${index + 1}: ${value.toFixed(4)}`} key={index} cx={42 + index / Math.max(shown.length - 1, 1) * 693} cy={movingRangeY(value)} r="3" fill={value > movingRangeUcl ? "var(--danger)" : "var(--secondary)"} />)}
-             <text x="4" y={movingRangeY(movingRangeUcl) - 4} fill="var(--secondary)" fontSize="10">UCL</text><text x="4" y={movingRangeY(movingRangeMean) - 4} fill="var(--primary)" fontSize="10">MR̄</text><text x="4" y={movingRangeY(0) - 4} fill="var(--muted)" fontSize="10">LCL</text>
+             <text x="4" y={movingRangeY(movingRangeUcl) - 4} fill="var(--secondary-text)" fontSize="10">UCL</text><text x="4" y={movingRangeY(movingRangeMean) - 4} fill="var(--primary)" fontSize="10">MR̄</text><text x="4" y={movingRangeY(0) - 4} fill="var(--muted)" fontSize="10">LCL</text>
             </svg> : <EmptyState message="common.noMovingRanges" />}
             {movingRanges.length > 0 && <div className="mt-2 flex flex-wrap gap-4 text-[10px] text-slate-500"><span><i className="mr-1 inline-block w-4 border-t border-dashed border-[var(--secondary)]" />UCL = 3.267 × MR̄</span><span><i className="mr-1 inline-block w-4 border-t border-dashed border-[var(--primary)]" />MR̄</span><span>LCL = 0</span></div>}
           </section>
@@ -1250,8 +1303,8 @@ export function WorkspaceModule({
       const templates = ["Daily quality summary", "Part inspection report", "Batch inspection report", "SPC control chart report", "Process capability report", "Instrument performance report", "Out-of-tolerance report", "Quality events report"];
       return shell("SPC Reports", "Create a report preview from the current shared workspace records and export its filtered data as CSV.", (
         <div className="space-y-4">
-          <section className={cardClass}><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"><label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Report template<select className={`${inputClass} mt-1`} onChange={(event) => setReportType(event.target.value)} value={reportType}>{templates.map((name) => <option key={name}>{name}</option>)}</select></label><label className="text-xs font-medium text-slate-500">From date<DatePicker onChange={(next) => updateRangeStart(next, setReportStart, reportEnd)} rangeEnd={reportEnd} rangeStart={reportStart} value={reportStart} /></label><label className="text-xs font-medium text-slate-500">To date<DatePicker onChange={(next) => updateRangeEnd(next, reportStart, setReportEnd)} rangeEnd={reportEnd} rangeStart={reportStart} value={reportEnd} /></label><label className="text-xs font-medium text-slate-500">Part<select className={`${inputClass} mt-1`} onChange={(event) => setReportPart(event.target.value)} value={reportPart}><option value="All">All parts</option>{data.parts.map((part) => <option key={part.number}>{part.number}</option>)}</select></label>{can("create") && <button className="inline-flex min-h-10 items-center justify-center gap-2 self-end rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800" onClick={() => { setReports((items) => [`${reportType}, ${reportMeasurements.length} records, ${new Date().toLocaleString()}`, ...items]); setNotice(`Report preview generated with ${reportMeasurements.length} matching records.`); }} type="button"><IconCheck className="size-4" /> Generate preview</button>}</div></section>
-          <section className={cardClass}><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">GAP-IT, Quality Operations</p><h2 className="mt-1 text-xl font-semibold text-slate-900 dark:text-white">{reportType}</h2><p className="mt-1 text-xs text-slate-500">Generated {new Date().toLocaleString()}, {reportMeasurements.length} filtered demo records{reportPart !== "All" ? `, ${reportPart}` : ""}</p></div>{can("export") && <button className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200" onClick={() => { const rows = reportMeasurements.map((item) => { const part = partByNumber.get(item.partNumber); return { timestamp: item.timestamp, measurementId: item.id, partNumber: item.partNumber, batchId: item.batchId, characteristic: item.characteristic, value: item.value, unit: item.unit, nominal: part?.nominal ?? "", lsl: part?.lsl ?? "", usl: part?.usl ?? "", status: item.status }; }); if (!downloadCsv("gap-it-spc-report.csv", rows)) setNotice("No report records to export."); }} type="button"><IconDownload className="size-4" /> Export report CSV</button>}</div><div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4"><Metric label="Sample size" value={reportMeasurements.length} detail="Filtered records" icon={<IconDatabase className="size-5" />} /><Metric label="Pass" value={reportPass} detail="Within specification" icon={<IconCircleCheck className="size-5" />} /><Metric label="Fail" value={reportFail} detail="Outside specification" icon={<IconAlertTriangle className="size-5" />} /><Metric label="Pass rate" value={`${reportRate}%`} detail="Excludes invalid readings" icon={<IconGauge className="size-5" />} /></div><div className="mt-4"><MeasurementRows rows={reportMeasurements.slice(0, 8)} parts={data.parts} /></div></section>
+          <section className={cardClass}><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5"><label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Report template<select className={`${inputClass} mt-1`} onChange={(event) => setReportType(event.target.value)} value={reportType}>{templates.map((name) => <option key={name}>{name}</option>)}</select></label><label className="text-xs font-medium text-slate-500">From date<DatePicker onChange={(next) => updateRangeStart(next, setReportStart, reportEnd)} rangeEnd={reportEnd} rangeStart={reportStart} value={reportStart} /></label><label className="text-xs font-medium text-slate-500">To date<DatePicker onChange={(next) => updateRangeEnd(next, reportStart, setReportEnd)} rangeEnd={reportEnd} rangeStart={reportStart} value={reportEnd} /></label><label className="text-xs font-medium text-slate-500">Part<select className={`${inputClass} mt-1`} onChange={(event) => setReportPart(event.target.value)} value={reportPart}><option value="All">All parts</option>{data.parts.map((part) => <option key={part.number}>{part.number}</option>)}</select></label>{can("create") && <button className="inline-flex min-h-10 items-center justify-center gap-2 self-end rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800" data-no-spark onClick={(event) => { setReports((items) => [`${reportType}, ${reportMeasurements.length} records, ${new Date().toLocaleString()}`, ...items]); setNotice(`Report preview generated with ${reportMeasurements.length} matching records.`); sparkFromElement(event.currentTarget); }} type="button"><IconCheck className="size-4" /> Generate preview</button>}</div></section>
+          <section className={cardClass}><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-[10px] font-bold uppercase tracking-wider text-blue-700">GAP-IT, Quality Operations</p><h2 className="mt-1 text-xl font-semibold text-slate-900 dark:text-white">{reportType}</h2><p className="mt-1 text-xs text-slate-500">Generated {new Date().toLocaleString()}, {reportMeasurements.length} filtered demo records{reportPart !== "All" ? `, ${reportPart}` : ""}</p></div>{can("export") && <button className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200" data-no-spark onClick={(event) => exportReport(event.currentTarget)} type="button"><IconDownload className="size-4" /> Export report CSV</button>}</div><div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4"><Metric label="Sample size" value={reportMeasurements.length} detail="Filtered records" icon={<IconDatabase className="size-5" />} /><Metric label="Pass" value={reportPass} detail="Within specification" icon={<IconCircleCheck className="size-5" />} /><Metric label="Fail" value={reportFail} detail="Outside specification" icon={<IconAlertTriangle className="size-5" />} /><Metric label="Pass rate" value={`${reportRate}%`} detail="Excludes invalid readings" icon={<IconGauge className="size-5" />} /></div><div className="mt-4"><MeasurementRows rows={reportMeasurements.slice(0, 8)} parts={data.parts} /></div></section>
           <section className={cardClass}><h2 className="font-semibold text-slate-900 dark:text-white">Report history</h2>{reports.length ? reports.map((report, index) => <p key={`${report}-${index}`} className="border-t border-slate-100 py-2 text-sm text-slate-600 dark:border-slate-800 dark:text-slate-300">{report}</p>) : <EmptyState message="common.noReports" />}</section>
         </div>
       ));
@@ -1455,7 +1508,7 @@ export function WorkspaceModule({
             <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-5">
               <button className="min-h-10 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800" type="submit">Search records</button>
               <button className="min-h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" onClick={() => { setTraceQuery(""); setTracePart("All"); setTraceStart(""); setTraceEnd(""); setTraceSearched(false); setExpandedTraceId(""); }} type="button">Clear filters</button>
-              <button className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" onClick={() => { if (!downloadCsv("gap-it-traceability.csv", traceRecords.map((item) => ({ timestamp: item.timestamp, measurementId: item.id, partNumber: item.partNumber, batchId: item.batchId, serialNumber: item.serialNumber, characteristic: item.characteristic, value: item.value, unit: item.unit, instrumentId: item.instrumentId, operator: item.operator, status: item.status })))) setNotice("Search traceability records before exporting."); }} type="button"><IconDownload className="size-4" /> Export CSV</button>
+              <button className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" data-no-spark onClick={(event) => exportTraceability(event.currentTarget)} type="button"><IconDownload className="size-4" /> Export CSV</button>
             </div>
           </form>
           {traceSearched && <section className={cardClass}>
@@ -1633,7 +1686,118 @@ export function WorkspaceModule({
       }
     case "system-settings":
       return shell("System Settings", "Update local demo workspace preferences. Hardware, notification, integration, and security settings are not connected to live services.", (
-        <div className="grid gap-4 lg:grid-cols-[1fr_320px]"><form className={`${cardClass} space-y-4`} onSubmit={(event) => { event.preventDefault(); if (!settingsDraft.plantName.trim() || !settingsDraft.productionLine.trim() || settingsDraft.decimalPrecision < 0 || settingsDraft.decimalPrecision > 6 || settingsDraft.demoIntervalSeconds < 1) { setNotice("Review required fields, precision (0–6), and a valid demo interval."); return; } setData((current) => ({ ...current, settings: settingsDraft })); setSettingsDirty(false); setNotice("Workspace preferences saved locally."); }}><h2 className="font-semibold text-slate-900 dark:text-white">General and measurement preferences</h2><label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Plant name<input className={`${inputClass} mt-1`} onChange={(e) => { setSettingsDraft({ ...settingsDraft, plantName: e.target.value }); setSettingsDirty(true); }} value={settingsDraft.plantName} /></label><label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Production line<input className={`${inputClass} mt-1`} onChange={(e) => { setSettingsDraft({ ...settingsDraft, productionLine: e.target.value }); setSettingsDirty(true); }} value={settingsDraft.productionLine} /></label><div className="grid gap-3 sm:grid-cols-3"><label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Timezone<select className={`${inputClass} mt-1`} onChange={(e) => { setSettingsDraft({ ...settingsDraft, timezone: e.target.value }); setSettingsDirty(true); }} value={settingsDraft.timezone}><option>Asia/Kolkata</option><option>UTC</option><option>America/Chicago</option><option>Europe/London</option></select></label><label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Decimal precision<input className={`${inputClass} mt-1`} max="6" min="0" onChange={(e) => { setSettingsDraft({ ...settingsDraft, decimalPrecision: Number(e.target.value) }); setSettingsDirty(true); }} type="number" value={settingsDraft.decimalPrecision} /></label><label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">Demo interval (seconds)<input className={`${inputClass} mt-1`} min="1" onChange={(e) => { setSettingsDraft({ ...settingsDraft, demoIntervalSeconds: Number(e.target.value) }); setSettingsDirty(true); }} type="number" value={settingsDraft.demoIntervalSeconds} /></label></div><div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800"><button className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!settingsDirty} type="submit"><IconCheck className="size-4" /> Save changes</button><button className="min-h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" onClick={() => { setSettingsDraft(data.settings); setSettingsDirty(false); }} type="button">Cancel</button><button className="min-h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" onClick={() => { const defaults = createDemoData().settings; setSettingsDraft(defaults); setSettingsDirty(true); }} type="button">Reset defaults</button></div></form><section className={cardClass}><h2 className="font-semibold text-slate-900 dark:text-white">Appearance</h2><p className="mt-1 text-xs text-slate-500">Light or dark theme for this workspace.</p><div className="mt-3 flex gap-2">{(["light", "dark"] as const).map((theme) => <button key={theme} aria-pressed={settingsDraft.theme === theme} className={`rounded-lg border px-4 py-2 text-sm font-semibold capitalize ${settingsDraft.theme === theme ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"}`} onClick={() => { setSettingsDraft({ ...settingsDraft, theme }); setSettingsDirty(true); }} type="button">{theme}</button>)}</div><h3 className="mt-6 font-semibold text-slate-900 dark:text-white">Demo data</h3><p className="mt-1 text-xs leading-5 text-slate-500">Reset removes locally saved demo edits and restores deterministic sample records.</p>        <button className="mt-3 inline-flex items-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300" onClick={() => setConfirmation({ type: "reset" })} type="button"><IconRefresh className="size-4" /> Reset demo workspace</button><div className="mt-6 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><b>Integrations not connected</b><br />Hardware protocols, notifications, API/webhooks, ERP/MES, authentication, and backups are demo placeholders only.</div></section></div>
+        <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
+          {can("edit") && (
+            <form className={`${cardClass} space-y-4`} onSubmit={(event) => {
+              event.preventDefault();
+              if (!settingsDraft.plantName.trim() || !settingsDraft.productionLine.trim() || settingsDraft.decimalPrecision < 0 || settingsDraft.decimalPrecision > 6 || settingsDraft.demoIntervalSeconds < 1) {
+                setNotice("Review required fields, precision (0–6), and a valid demo interval.");
+                return;
+              }
+              setData((current) => ({ ...current, settings: settingsDraft }));
+              setSettingsDirty(false);
+              setNotice("Workspace preferences saved locally.");
+            }}>
+              <h2 className="font-semibold text-slate-900 dark:text-white">General and measurement preferences</h2>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Plant name
+                <input className={`${inputClass} mt-1`} onChange={(event) => {
+                  setSettingsDraft({ ...settingsDraft, plantName: event.target.value });
+                  setSettingsDirty(true);
+                }} value={settingsDraft.plantName} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Production line
+                <input className={`${inputClass} mt-1`} onChange={(event) => {
+                  setSettingsDraft({ ...settingsDraft, productionLine: event.target.value });
+                  setSettingsDirty(true);
+                }} value={settingsDraft.productionLine} />
+              </label>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Timezone
+                  <select className={`${inputClass} mt-1`} onChange={(event) => {
+                    setSettingsDraft({ ...settingsDraft, timezone: event.target.value });
+                    setSettingsDirty(true);
+                  }} value={settingsDraft.timezone}>
+                    <option>Asia/Kolkata</option><option>UTC</option><option>America/Chicago</option><option>Europe/London</option>
+                  </select>
+                </label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Decimal precision
+                  <input className={`${inputClass} mt-1`} max="6" min="0" onChange={(event) => {
+                    setSettingsDraft({ ...settingsDraft, decimalPrecision: Number(event.target.value) });
+                    setSettingsDirty(true);
+                  }} type="number" value={settingsDraft.decimalPrecision} />
+                </label>
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Demo interval (seconds)
+                  <input className={`${inputClass} mt-1`} min="1" onChange={(event) => {
+                    setSettingsDraft({ ...settingsDraft, demoIntervalSeconds: Number(event.target.value) });
+                    setSettingsDirty(true);
+                  }} type="number" value={settingsDraft.demoIntervalSeconds} />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+                <button className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white disabled:opacity-50" disabled={!settingsDirty} type="submit"><IconCheck className="size-4" /> Save changes</button>
+                <button className="min-h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" onClick={() => {
+                  setSettingsDraft(data.settings);
+                  setSettingsDirty(false);
+                }} type="button">Cancel</button>
+                <button className="min-h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:text-slate-200" onClick={() => {
+                  const defaults = createDemoData().settings;
+                  setSettingsDraft(defaults);
+                  setSettingsDirty(true);
+                }} type="button">Reset defaults</button>
+              </div>
+            </form>
+          )}
+          <section className={cardClass}>
+            <h2 className="font-semibold text-slate-900 dark:text-white">Appearance</h2>
+            {can("edit") && (
+              <>
+                <p className="mt-1 text-xs text-slate-500">Light or dark theme for this workspace.</p>
+                <div className="mt-3 flex gap-2">
+                  {(["light", "dark"] as const).map((theme) => (
+                    <button
+                      key={theme}
+                      aria-pressed={settingsDraft.theme === theme}
+                      className={`rounded-lg border px-4 py-2 text-sm font-semibold capitalize ${settingsDraft.theme === theme ? "border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300"}`}
+                      onClick={() => {
+                        setSettingsDraft({ ...settingsDraft, theme });
+                        setSettingsDirty(true);
+                      }}
+                      type="button"
+                    >
+                      {theme}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <div className="mt-4 flex items-center justify-between gap-4">
+              <div>
+                <h3 className="font-semibold text-slate-900 dark:text-white">{t("settings.clickEffects")}</h3>
+                <p className="mt-1 text-xs text-slate-500" id="click-effects-description">{t("settings.clickEffectsDescription")}</p>
+              </div>
+              <Switch
+                checked={effectsOn}
+                aria-describedby="click-effects-description"
+                disabled={!preferenceReady}
+                label={t("settings.clickEffects")}
+                onCheckedChange={setEffectsOn}
+              />
+            </div>
+            {can("edit") && (
+              <>
+                <h3 className="mt-6 font-semibold text-slate-900 dark:text-white">Demo data</h3>
+                <p className="mt-1 text-xs leading-5 text-slate-500">Reset removes locally saved demo edits and restores deterministic sample records.</p>
+                <button className="mt-3 inline-flex items-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300" onClick={() => setConfirmation({ type: "reset" })} type="button"><IconRefresh className="size-4" /> Reset demo workspace</button>
+                <div className="mt-6 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><b>Integrations not connected</b><br />Hardware protocols, notifications, API/webhooks, ERP/MES, authentication, and backups are demo placeholders only.</div>
+              </>
+            )}
+          </section>
+        </div>
       ));
     default:
       return shell("GAP-IT", "Workspace", <EmptyState message="common.unavailable" />);

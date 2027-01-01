@@ -22,8 +22,8 @@ export default function LightGridBackground({ active }: { active: boolean }) {
   return (
     <div
       aria-hidden="true"
-      className="absolute inset-0 overflow-hidden bg-white"
-      style={{ pointerEvents: "none" }}
+      className="absolute inset-0 overflow-hidden"
+      style={{ backgroundColor: "#FFFFFF", pointerEvents: "none" }}
     >
       <GridScan
         autoScan
@@ -32,9 +32,9 @@ export default function LightGridBackground({ active }: { active: boolean }) {
         depth={isMobile ? 2.5 : 3}
         interactive
         lightMode
-        linesColor="#10b981"
+        linesColor="#06B6D4"
         paused={!active}
-        scanColor="#10b981"
+        scanColor="#DC2626"
         scanDelay={1.6}
         scanDuration={2.4}
         style={{ width: "100%", height: "100%" }}

@@ -95,6 +95,7 @@ export const permissionMatrix: PermissionMatrix = {
     qualityEvents: { view: true, create: true, acknowledge: true },
     traceability: readOnly,
     measurementHistory: viewExport,
+    systemSettings: readOnly,
   },
   qualityEngineer: {
     overview: readOnly,
@@ -106,6 +107,7 @@ export const permissionMatrix: PermissionMatrix = {
     qualityEvents: { view: true, create: true, acknowledge: true, investigate: true, resolve: true },
     traceability: readOnly,
     measurementHistory: viewExport,
+    systemSettings: readOnly,
   },
   viewer: {
     overview: readOnly,
@@ -113,6 +115,7 @@ export const permissionMatrix: PermissionMatrix = {
     spcReports: viewExport,
     traceability: readOnly,
     measurementHistory: viewExport,
+    systemSettings: readOnly,
   },
 };
 

@@ -14,11 +14,11 @@ import { IconChevronLeft, IconChevronRight } from "@tabler/icons-react";
 import { useT } from "@/lib/i18n/provider";
 
 const colors = {
-  teal: "#14B8A6",
-  orange: "#F97316",
-  blue: "#38BDF8",
-  purple: "#8B5CF6",
-  white: "#F5F3FF",
+  teal: "var(--about-illustration-teal)",
+  orange: "var(--about-illustration-orange)",
+  blue: "var(--about-illustration-blue)",
+  purple: "var(--about-illustration-purple)",
+  white: "var(--about-illustration-ink)",
 };
 
 function MeasurementScene() {
@@ -59,7 +59,7 @@ function TraceabilityScene() {
       <path className="scene-trace-pulse" d="M70 180h340" fill="none" stroke={colors.teal} strokeLinecap="round" strokeWidth="5" />
       {[["90", colors.teal], ["190", colors.blue], ["290", colors.purple], ["390", colors.orange]].map(([cx, color], index) => (
         <g className={`scene-trace-node scene-trace-node-${index}`} key={index}>
-          <circle cx={cx} cy="180" fill="#0F081F" r="25" stroke={color} strokeWidth="5" />
+          <circle cx={cx} cy="180" fill="var(--about-illustration-background)" r="25" stroke={color} strokeWidth="5" />
           <circle cx={cx} cy="180" fill={color} r="8" />
           <path d={`M${cx} 213v35`} stroke={colors.white} strokeOpacity=".6" strokeWidth="3" />
         </g>
@@ -74,13 +74,13 @@ function GatewayScene() {
     <svg aria-hidden="true" className="about-scene-svg" viewBox="0 0 480 360">
       <g fill="none" stroke={colors.white} strokeLinecap="round" strokeLinejoin="round" strokeWidth="4">
         <path d="M240 180 112 93m128 87 128-87m-128 87-128 87m128-87 128 87" opacity=".5" />
-        <rect fill="#0F081F" height="94" rx="18" stroke={colors.teal} width="130" x="175" y="133" />
+        <rect fill="var(--about-illustration-background)" height="94" rx="18" stroke={colors.teal} width="130" x="175" y="133" />
         <path d="M213 164h54m-54 31h54" stroke={colors.white} />
         <circle cx="240" cy="180" r="80" stroke={colors.teal} strokeOpacity=".4" />
         <circle cx="240" cy="180" r="112" stroke={colors.purple} strokeDasharray="8 12" strokeOpacity=".55" />
         {[["112", "93", colors.blue], ["368", "93", colors.orange], ["112", "267", colors.purple], ["368", "267", colors.teal]].map(([cx, cy, color]) => (
           <g key={cx + cy}>
-            <circle cx={cx} cy={cy} fill="#0F081F" r="25" stroke={color} />
+            <circle cx={cx} cy={cy} fill="var(--about-illustration-background)" r="25" stroke={color} />
             <circle cx={cx} cy={cy} fill={color} r="8" />
           </g>
         ))}
@@ -92,7 +92,7 @@ function GatewayScene() {
 function QualityScene() {
   return (
     <svg aria-hidden="true" className="about-scene-svg" viewBox="0 0 480 360">
-      <rect fill="#0F081F" height="224" rx="22" stroke={colors.white} strokeOpacity=".55" strokeWidth="4" width="280" x="100" y="68" />
+      <rect fill="var(--about-illustration-background)" height="224" rx="22" stroke={colors.white} strokeOpacity=".55" strokeWidth="4" width="280" x="100" y="68" />
       {[110, 165, 220].map((y, index) => (
         <g className={`scene-check-row scene-check-row-${index}`} key={y}>
           <rect fill="none" height="27" rx="6" stroke={index === 1 ? colors.orange : colors.teal} strokeWidth="3" width="27" x="135" y={y} />

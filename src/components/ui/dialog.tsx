@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type Ref } from "react";
 import { useT } from "@/lib/i18n/provider";
 
 type DialogProps = {
@@ -9,6 +9,7 @@ type DialogProps = {
   description?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  confirmButtonRef?: Ref<HTMLButtonElement>;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -19,6 +20,7 @@ export function Dialog({
   description,
   confirmLabel,
   cancelLabel,
+  confirmButtonRef,
   onConfirm,
   onCancel,
 }: DialogProps) {
@@ -70,7 +72,9 @@ export function Dialog({
           </button>
           <button
             className="min-h-10 rounded-xl bg-[var(--primary)] px-4 text-sm font-semibold text-[var(--on-primary)] hover:brightness-110"
+            data-no-spark
             onClick={onConfirm}
+            ref={confirmButtonRef}
             type="button"
           >
             {confirmLabel ?? t("dialog.confirm")}

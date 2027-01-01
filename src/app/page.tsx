@@ -10,7 +10,6 @@ import { HomeText, HomeTextRevealContext } from "@/components/home/home-text";
 import {
   HomeAbout,
   HomeCallToAction,
-  HomeFeatures,
   HomeHero,
   HomeProcess,
   HomeProblemSolution,
@@ -18,6 +17,7 @@ import {
   HomeSection,
   HomeStats,
 } from "@/components/home/home-sections";
+import { FeaturesSection } from "@/components/home/features-section";
 import { useT } from "@/lib/i18n/provider";
 import { readDemoSession, clearDemoSession, type DemoSession } from "@/lib/auth/session";
 import { getSavedTheme, setSavedTheme } from "@/lib/auth/theme";
@@ -92,7 +92,7 @@ export default function HomePage() {
       const dark = useSystemTheme ? systemTheme.matches : root.classList.contains("dark");
       root.classList.toggle("home-fullscreen-theme", true);
       const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-      if (themeColor) themeColor.content = dark ? "#05020C" : "#134E4A";
+      if (themeColor) themeColor.content = dark ? "#05020C" : "#FFFFFF";
     };
     root.classList.add("home-fullscreen-theme");
     const observer = new MutationObserver(updateHomeTheme);
@@ -165,12 +165,12 @@ export default function HomePage() {
 
       <HomeHero workspaceHref={session ? "/workspace" : "/login"} />
       <HomeProblemSolution />
-      <HomeFeatures />
       <HomeProcess />
       <HomeStats />
       <HomeRoles />
       <HomeCallToAction href={session ? "/workspace" : "/login"} />
       <HomeAbout />
+      <FeaturesSection />
 
       <HomeSection className="home-transparent-section home-contact-section grid max-w-7xl gap-[var(--section-gap)] px-5 py-[var(--section-gap)] sm:px-8 lg:grid-cols-[.9fr_1.1fr]" id="contact" labelledBy="home-contact-title" tint>
         <div>

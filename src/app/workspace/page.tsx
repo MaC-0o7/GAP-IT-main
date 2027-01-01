@@ -20,6 +20,7 @@ import {
   IconClipboardCheck,
   IconRoute,
   IconSettings,
+  IconUser,
   IconUsers,
 } from "@tabler/icons-react";
 import { createDemoData, migrateDemoData, type DemoData } from "@/lib/demo-data";
@@ -28,8 +29,7 @@ import { SearchInput } from "@/components/ui/primitives";
 import { AnimatedThemeToggler } from "@/registry/magicui/animated-theme-toggler";
 import { LanguageSelector } from "@/components/ui/language-selector";
 import { useT } from "@/lib/i18n/provider";
-import { isLanguage, LANGUAGES, type Language } from "@/lib/i18n/types";
-import type { TranslationKey } from "@/lib/i18n/types";
+import type { Language, TranslationKey } from "@/lib/i18n/types";
 import { clearDemoSession, readDemoSession, type DemoSession } from "@/lib/auth/session";
 import {
   roleCan,
@@ -138,6 +138,10 @@ function isSectionId(value: string | undefined): value is SectionId {
   return sections.some((section) => section.id === value);
 }
 
+function getInitials(name: string): string {
+  return name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+}
+
 function SectionNavigation({
   activeSection,
   onNavigate,
@@ -175,84 +179,39 @@ function WorkspaceSidebarContent({
   activeSection,
   onNavigate,
   role,
-  session,
-  roleLabel,
   onSignOut,
-  theme,
-  onToggleTheme,
-  language,
-  onLanguageChange,
+  profileActive,
+  onOpenProfile,
 }: {
   activeSection: SectionId;
   onNavigate: (sectionId: SectionId) => void;
   role: DemoSession["role"];
-  session: DemoSession;
-  roleLabel: string;
   onSignOut: () => void;
-  theme: "light" | "dark";
-  onToggleTheme: () => void;
-  language: Language;
-  onLanguageChange: (language: Language) => void;
+  profileActive: boolean;
+  onOpenProfile: () => void;
 }) {
   const { t } = useT();
   const expanded = useSidebarExpanded();
-  const initials = session.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
-  const themeLabel = t("shell.switchTheme", { theme: t(theme === "dark" ? "shell.light" : "shell.dark") });
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       <div className={`flex h-10 shrink-0 items-center ${expanded ? "justify-between px-1" : "justify-center"}`}>
         {expanded && (
-          <a aria-label={t("auth.home")} className="flex min-w-0 items-center" href="/workspace" onClick={(event) => {
-            event.preventDefault();
-            onNavigate("overview");
-          }}>
+          <a aria-label={t("auth.home")} className="flex min-w-0 items-center" href="/workspace">
             <BrandLogo className="h-auto w-[160px]" />
           </a>
         )}
       </div>
       <SectionNavigation activeSection={activeSection} onNavigate={onNavigate} role={role} />
+      <SidebarLink
+        link={{
+          label: t("auth.profileTitle"),
+          icon: <IconUser aria-hidden="true" className="size-5" />,
+          active: profileActive,
+          onClick: onOpenProfile,
+        }}
+      />
       <div className={`mt-auto border-t border-[var(--border)] pt-3 ${expanded ? "space-y-3" : "flex flex-col items-center gap-2"}`}>
-        <div
-          aria-label={`${session.name}, ${roleLabel}`}
-          className={`flex min-h-11 items-center ${expanded ? "gap-3 px-1" : "flex-col gap-1"}`}
-          title={`${t("shell.team")}, ${t("shell.workspaceMember")}`}
-        >
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--soft-teal)] text-xs font-semibold text-[var(--primary-dark)]">
-            {initials}
-          </span>
-          {expanded && (
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-semibold text-[var(--text)]">{session.name}</span>
-              <span className="block truncate text-[11px] text-[var(--muted)]">{roleLabel}</span>
-            </span>
-          )}
-        </div>
-        {expanded && (
-          <div className="flex min-w-0 items-center justify-between gap-2">
-            <label className="min-w-0 flex-1">
-              <span className="sr-only">{t("language.label")}</span>
-              <select
-                aria-label={t("language.label")}
-                className="min-h-11 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 text-sm text-[var(--text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]"
-                onChange={(event) => {
-                  if (isLanguage(event.target.value)) onLanguageChange(event.target.value);
-                }}
-                value={language}
-              >
-                {LANGUAGES.map(({ code, native }) => (
-                  <option key={code} value={code}>{native}</option>
-                ))}
-              </select>
-            </label>
-            <AnimatedThemeToggler
-              className="size-11 shrink-0"
-              isDark={theme === "dark"}
-              label={themeLabel}
-              onToggle={onToggleTheme}
-            />
-          </div>
-        )}
         <SidebarLink
           link={{
             label: t("auth.signOut"),
@@ -267,8 +226,9 @@ function WorkspaceSidebarContent({
 }
 
 export default function Home() {
-  const { t, language, setLanguage } = useT();
+  const { t, language } = useT();
   const [activeSection, setActiveSection] = useState<SectionId>("overview");
+  const [showProfile, setShowProfile] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [moduleSearch, setModuleSearch] = useState("");
@@ -281,13 +241,8 @@ export default function Home() {
   const [storageWarning, setStorageWarning] = useState(false);
   const [session, setSession] = useState<DemoSession | null>(null);
   const [authReady, setAuthReady] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [unsavedChanges, setUnsavedChanges] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [userMenuPosition, setUserMenuPosition] = useState({ top: 0, left: 0 });
-  const userButtonRef = useRef<HTMLButtonElement>(null);
-  const activeUserTriggerRef = useRef<HTMLButtonElement>(null);
-  const userMenuRef = useRef<HTMLDivElement>(null);
   const currentSection =
     sections.find((section) => section.id === activeSection) ?? sections[0];
 
@@ -360,40 +315,6 @@ export default function Home() {
   }, [data.settings.theme, isHydrated]);
 
   useEffect(() => {
-    if (!userMenuOpen) return;
-    const rect = activeUserTriggerRef.current?.getBoundingClientRect();
-    if (rect) setUserMenuPosition({ top: rect.bottom + 8, left: Math.max(12, rect.right - 260) });
-    requestAnimationFrame(() => userMenuRef.current?.querySelector<HTMLButtonElement>("button")?.focus());
-    const closeOutside = (event: PointerEvent) => {
-      if (
-        event.target instanceof Node &&
-        !activeUserTriggerRef.current?.contains(event.target) &&
-        !userMenuRef.current?.contains(event.target)
-      ) setUserMenuOpen(false);
-    };
-    const closeEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setUserMenuOpen(false);
-        activeUserTriggerRef.current?.focus();
-      }
-    };
-    const reposition = () => {
-      const buttonRect = activeUserTriggerRef.current?.getBoundingClientRect();
-      if (buttonRect) setUserMenuPosition({ top: buttonRect.bottom + 8, left: Math.max(12, buttonRect.right - 260) });
-    };
-    document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("keydown", closeEscape);
-    window.addEventListener("resize", reposition);
-    window.addEventListener("scroll", reposition, true);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("keydown", closeEscape);
-      window.removeEventListener("resize", reposition);
-      window.removeEventListener("scroll", reposition, true);
-    };
-  }, [userMenuOpen]);
-
-  useEffect(() => {
     if (searchOpen) searchInputRef.current?.focus();
   }, [searchOpen]);
 
@@ -455,6 +376,7 @@ export default function Home() {
     }
 
     const handlePopState = (event: PopStateEvent) => {
+      setShowProfile(false);
       const state = event.state as
         | { gapIt?: boolean; rootGuard?: boolean; section?: string }
         | null;
@@ -484,7 +406,9 @@ export default function Home() {
   }, []);
 
   const navigateToSection = (sectionId: SectionId) => {
-    if (!session || !roleCan(session.role, sectionPermissions[sectionId], "view") || sectionId === activeSection) return;
+    if (!session || !roleCan(session.role, sectionPermissions[sectionId], "view")) return;
+    setShowProfile(false);
+    if (sectionId === activeSection) return;
 
     window.history.pushState(
       { gapIt: true, section: sectionId },
@@ -515,7 +439,6 @@ export default function Home() {
   };
 
   const completeSignOut = () => {
-    setUserMenuOpen(false);
     setMobileOpen(false);
     clearDemoSession();
     window.dispatchEvent(new Event("gap-it-session-change"));
@@ -532,15 +455,7 @@ export default function Home() {
   const updateUnsavedChanges = useCallback((unsaved: boolean) => {
     setUnsavedChanges(unsaved);
   }, []);
-
-  const toggleUserMenu = (trigger: HTMLButtonElement) => {
-    if (!userMenuOpen) {
-      activeUserTriggerRef.current = trigger;
-      const rect = trigger.getBoundingClientRect();
-      if (rect) setUserMenuPosition({ top: rect.bottom + 8, left: Math.max(12, rect.right - 260) });
-    }
-    setUserMenuOpen((open) => !open);
-  };
+  const closeProfile = () => setShowProfile(false);
 
   const searchResults = sections.filter((section) =>
     roleCan(session?.role ?? null, sectionPermissions[section.id], "view") &&
@@ -551,7 +466,6 @@ export default function Home() {
 
   if (!authReady || !session || !isHydrated) return <LoadingScreen />;
   const activeAllowed = roleCan(session.role, sectionPermissions[activeSection], "view");
-  const roleLabel = t(session.role === "administrator" ? "auth.roleAdmin" : session.role === "operator" ? "auth.roleOperator" : session.role === "qualityEngineer" ? "auth.roleInspector" : "auth.role");
 
   return (
     <MotionConfig reducedMotion="user">
@@ -570,15 +484,14 @@ export default function Home() {
         >
           <WorkspaceSidebarContent
               activeSection={activeSection}
-              language={language}
-              onLanguageChange={setLanguage}
               onNavigate={navigateToSection}
               onSignOut={signOut}
-              onToggleTheme={toggleTheme}
               role={session.role}
-              roleLabel={roleLabel}
-              session={session}
-              theme={data.settings.theme}
+              profileActive={showProfile}
+              onOpenProfile={() => {
+                setMobileOpen(false);
+                setShowProfile(true);
+              }}
           />
         </SidebarBody>
       </Sidebar>
@@ -590,7 +503,7 @@ export default function Home() {
             <span className="whitespace-nowrap">{t("shell.qualityOperations")}</span>
             <span aria-hidden="true" className="text-slate-300 dark:text-emerald-100/30">/</span>
             <span className="truncate font-semibold text-[var(--text)]">
-              {t(currentSection.labelKey)}
+              {showProfile ? t("auth.profileTitle") : t(currentSection.labelKey)}
             </span>
           </div>
           <div className="flex flex-1 items-center justify-end gap-3">
@@ -704,23 +617,8 @@ export default function Home() {
               onToggle={toggleTheme}
             />
             <LanguageSelector />
-            <button aria-expanded={userMenuOpen} aria-haspopup="dialog" aria-controls="workspace-user-menu" aria-label={t("auth.signedInAs", { name: session.name })} className="grid size-11 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-bold text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)] dark:bg-blue-400/15 dark:text-blue-200" onClick={(event) => toggleUserMenu(event.currentTarget)} ref={userButtonRef} type="button">
-              {session.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}
-            </button>
           </div>
         </header>
-        {userMenuOpen && createPortal(
-          <div aria-label={t("auth.signedInAs", { name: session.name })} className="fixed z-[var(--z-popover)] w-[min(16rem,calc(100vw-1.5rem))] rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--text)] shadow-2xl" id="workspace-user-menu" ref={userMenuRef} role="dialog" style={{ top: userMenuPosition.top, left: userMenuPosition.left }}>
-            <p className="truncate font-bold">{session.name}</p>
-            <p className="mt-1 inline-flex rounded-full bg-[var(--surface-elevated)] px-2.5 py-1 text-xs font-semibold">{roleLabel}</p>
-            <div className="mt-3 space-y-2 border-t border-[var(--border)] pt-3 text-sm">
-              <label className="flex min-h-11 items-center justify-between gap-3"><span className="font-semibold">{t("language.label")}</span><select aria-label={t("language.label")} className="min-h-10 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2" onChange={(event) => { if (isLanguage(event.target.value)) setLanguage(event.target.value); }} value={language}>{LANGUAGES.map(({ code, native }) => <option key={code} value={code}>{native}</option>)}</select></label>
-              <div className="flex min-h-11 items-center justify-between gap-3"><span className="font-semibold">{t("shell.switchTheme", { theme: t(data.settings.theme === "dark" ? "shell.light" : "shell.dark") })}</span><AnimatedThemeToggler className="size-11" isDark={data.settings.theme === "dark"} label={t("shell.switchTheme", { theme: t(data.settings.theme === "dark" ? "shell.light" : "shell.dark") })} onToggle={toggleTheme} /></div>
-              <button className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[var(--danger-surface)] px-3 font-semibold text-[var(--danger)]" onClick={signOut} type="button"><IconLogout aria-hidden="true" size={17} />{t("auth.signOut")}</button>
-            </div>
-          </div>,
-          document.body,
-        )}
         {confirmSignOut && createPortal(
           <div className="fixed inset-0 z-[var(--z-dialog)] grid place-items-center bg-slate-950/55 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmSignOut(false); }}>
             <section aria-labelledby="sign-out-confirm-title" aria-modal="true" className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-2xl" role="dialog">
@@ -737,7 +635,12 @@ export default function Home() {
 
         <main className="app-main hidden min-h-0 w-full flex-1 overflow-x-hidden overflow-y-auto px-4 py-6 md:block md:px-8 md:py-8">
           {storageWarning && <p className="mx-auto mb-3 max-w-screen-2xl rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200" role="status">{t("auth.storageUnavailable")}</p>}
-          {activeAllowed ? <WorkspaceModule
+          {showProfile ? <WorkspaceProfileSection
+            id="workspace-profile-desktop"
+            language={language}
+            onClose={closeProfile}
+            session={session}
+          /> : activeAllowed ? <WorkspaceModule
               activeSection={activeSection}
               activeForStreaming
               data={data}
@@ -759,11 +662,11 @@ export default function Home() {
             >
               <IconMenu2 aria-hidden="true" className="size-5" />
             </button>
-            {activeSection !== "overview" ? (
+            {showProfile || activeSection !== "overview" ? (
               <button
-                aria-label={t("shell.backToOverview")}
+                aria-label={t(showProfile ? "auth.closeProfile" : "shell.backToOverview")}
                 className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-slate-700 transition active:bg-slate-100"
-                onClick={() => window.history.back()}
+                onClick={() => showProfile ? closeProfile() : window.history.back()}
                 type="button"
               >
                 <IconChevronLeft aria-hidden="true" className="size-5" />
@@ -773,20 +676,16 @@ export default function Home() {
                 aria-label="GAP-IT Overview"
                 className="flex shrink-0 items-center"
                 href="/workspace"
-                onClick={(event) => {
-                  event.preventDefault();
-                  navigateToSection("overview");
-                }}
               >
                 <BrandLogo className="h-auto w-[clamp(4rem,20vw,10rem)]" />
               </a>
             )}
-            <div className={`${activeSection === "overview" ? "max-md:hidden " : ""}min-w-0 flex-1`}>
+            <div className={`${!showProfile && activeSection === "overview" ? "max-md:hidden " : ""}min-w-0 flex-1`}>
               <p className="truncate text-sm font-semibold text-[var(--text)]">
-                {t(currentSection.labelKey)}
+                {showProfile ? t("auth.profileTitle") : t(currentSection.labelKey)}
               </p>
-              <p className={`${activeSection === "overview" ? "max-md:hidden " : ""}text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500 dark:text-emerald-100/55`}>
-                {activeSection === "overview" ? t("shell.qualityOperations") : t("shell.qualityOperationsPath", { section: t(currentSection.labelKey) })}
+              <p className={`${!showProfile && activeSection === "overview" ? "max-md:hidden " : ""}text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500 dark:text-emerald-100/55`}>
+                {showProfile ? t("shell.qualityOperationsPath", { section: t("auth.profileTitle") }) : activeSection === "overview" ? t("shell.qualityOperations") : t("shell.qualityOperationsPath", { section: t(currentSection.labelKey) })}
               </p>
             </div>
             <div className="ms-auto flex shrink-0 items-center gap-2">
@@ -807,15 +706,17 @@ export default function Home() {
                 onToggle={toggleTheme}
               />
               <LanguageSelector />
-              <button aria-expanded={userMenuOpen} aria-haspopup="dialog" aria-controls="workspace-user-menu" aria-label={t("auth.signedInAs", { name: session.name })} className="grid size-11 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-bold text-blue-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)] dark:bg-blue-400/15 dark:text-blue-200" onClick={(event) => toggleUserMenu(event.currentTarget)} type="button">
-                {session.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}
-              </button>
             </div>
           </header>
 
           <main className="app-main min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-5">
             {storageWarning && <p className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200" role="status">{t("auth.storageUnavailable")}</p>}
-            {activeAllowed ? <WorkspaceModule
+            {showProfile ? <WorkspaceProfileSection
+              id="workspace-profile-mobile"
+              language={language}
+              onClose={closeProfile}
+              session={session}
+            /> : activeAllowed ? <WorkspaceModule
               activeSection={activeSection}
               activeForStreaming={false}
               data={data}
@@ -837,6 +738,79 @@ function NoAccess({ t }: { t: (key: TranslationKey) => string }) {
     <section className="mx-auto flex min-h-[50vh] max-w-xl flex-col items-center justify-center gap-4 rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-[var(--text)]">
       <MrSpotIt size="lg" state="thinking" />
       <h1 className="text-xl font-bold">{t("auth.noAccess")}</h1>
+    </section>
+  );
+}
+
+function WorkspaceProfileSection({
+  id,
+  language,
+  onClose,
+  session,
+}: {
+  id: string;
+  language: Language;
+  onClose: () => void;
+  session: DemoSession;
+}) {
+  const { t } = useT();
+  const roleKey: TranslationKey =
+    session.role === "administrator"
+      ? "roles.admin"
+      : session.role === "operator"
+        ? "roles.operator"
+        : "roles.inspector";
+  const signedInDate = new Date(session.signedInAt);
+  const signedInAt = Number.isNaN(signedInDate.getTime())
+    ? session.signedInAt
+    : new Intl.DateTimeFormat(language, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(signedInDate);
+
+  return (
+    <section
+      aria-labelledby={`${id}-title`}
+      className="mx-auto w-full max-w-3xl rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text)] shadow-soft sm:p-8"
+    >
+      <div className="flex items-center gap-4">
+        <div
+          aria-hidden="true"
+          className="grid size-14 shrink-0 place-items-center rounded-full bg-blue-100 text-sm font-bold text-blue-900 dark:bg-blue-400/15 dark:text-blue-200"
+        >
+          {getInitials(session.name)}
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-[var(--muted)]">{t("auth.profileTitle")}</p>
+          <h1 className="mt-1 truncate text-2xl font-bold" id={`${id}-title`}>
+            {session.name}
+          </h1>
+          <p className="mt-1 text-sm">{t(roleKey)}</p>
+        </div>
+      </div>
+      <dl className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+          <dt className="text-sm font-semibold text-[var(--muted)]">{t("auth.name")}</dt>
+          <dd className="mt-1 font-medium">{session.name}</dd>
+        </div>
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4">
+          <dt className="text-sm font-semibold text-[var(--muted)]">{t("auth.role")}</dt>
+          <dd className="mt-1 font-medium">{t(roleKey)}</dd>
+        </div>
+        <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-4 sm:col-span-2">
+          <dt className="text-sm font-semibold text-[var(--muted)]">{t("auth.signedInAt")}</dt>
+          <dd className="mt-1 font-medium">{signedInAt}</dd>
+        </div>
+      </dl>
+      <div className="mt-6 flex justify-end">
+        <button
+          className="min-h-11 rounded-xl bg-[var(--primary)] px-5 font-semibold text-[var(--on-primary)] transition-colors hover:bg-[var(--primary-dark)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+          onClick={onClose}
+          type="button"
+        >
+          {t("auth.closeProfile")}
+        </button>
+      </div>
     </section>
   );
 }
