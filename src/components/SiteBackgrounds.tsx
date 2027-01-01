@@ -1,14 +1,7 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { HomeGridScan } from "@/components/home/home-grid-scan";
-
-const LightGridBackground = dynamic(
-  () => import("@/components/LightGridBackground"),
-  { ssr: false },
-);
 
 export function SiteBackgrounds() {
   const pathname = usePathname();
@@ -37,18 +30,18 @@ export function SiteBackgrounds() {
     };
   }, []);
 
-  const isPublicPage = pathname === "/" || pathname === "/login";
+  const isPublicPage = pathname === "/login";
   const lightActive = dark === false && isPublicPage;
   const darkBackgroundActive = dark === true && isPublicPage;
 
   return (
     <div aria-hidden="true" className="site-backgrounds">
-      <div className={`site-background-layer site-background-light ${lightActive ? "is-active" : ""}`}>
-        <LightGridBackground active={lightActive} />
-      </div>
-    <div className={`site-background-layer site-background-dark ${darkBackgroundActive ? "is-active" : ""}`}>
-      <HomeGridScan active={darkBackgroundActive} observeHero={false} />
-      </div>
+      <div
+        className={`site-background-layer site-background-light ${lightActive ? "is-active" : ""}`}
+      />
+      <div
+        className={`site-background-layer site-background-dark ${darkBackgroundActive ? "is-active" : ""}`}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type Dispatch, type SetStateAction } from "react";
+import dynamic from "next/dynamic";
 import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
@@ -24,7 +25,6 @@ import {
   IconUsers,
 } from "@tabler/icons-react";
 import { createDemoData, migrateDemoData, type DemoData } from "@/lib/demo-data";
-import { WorkspaceModule } from "@/components/workspace-module";
 import { SearchInput } from "@/components/ui/primitives";
 import { AnimatedThemeToggler } from "@/registry/magicui/animated-theme-toggler";
 import { LanguageSelector } from "@/components/ui/language-selector";
@@ -39,6 +39,7 @@ import {
 import { getSavedTheme } from "@/lib/auth/theme";
 import { MrSpotIt } from "@/components/mascots/mascots";
 import { LoadingScreen } from "@/components/auth/loading-screen";
+import { LogoLink } from "@/components/LogoLink";
 import {
   BrandLogo,
   Sidebar,
@@ -46,6 +47,29 @@ import {
   SidebarLink,
   useSidebarExpanded,
 } from "@/components/ui/aceternity-sidebar";
+
+const WorkspaceModule = dynamic(
+  () =>
+    import("@/components/workspace-module").then(
+      (module) => module.WorkspaceModule,
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        aria-label="Loading workspace"
+        className="mx-auto w-full max-w-screen-2xl animate-pulse space-y-4"
+      >
+        <div className="h-24 rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+        <div className="grid gap-4 md:grid-cols-3">
+          <div className="h-40 rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+          <div className="h-40 rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+          <div className="h-40 rounded-2xl border border-[var(--border)] bg-[var(--surface)]" />
+        </div>
+      </div>
+    ),
+  },
+);
 
 const sectionMenuIcons = {
   overview: IconDashboard,
@@ -197,9 +221,9 @@ function WorkspaceSidebarContent({
     <div className="flex h-full min-h-0 flex-col gap-4">
       <div className={`flex h-10 shrink-0 items-center ${expanded ? "justify-between px-1" : "justify-center"}`}>
         {expanded && (
-          <a aria-label={t("auth.home")} className="flex min-w-0 items-center" href="/workspace">
+          <LogoLink alternateHref="/maintainxepert/login" aria-label={t("auth.home")} className="flex min-w-0 items-center" href="/workspace">
             <BrandLogo className="h-auto w-[160px]" />
-          </a>
+          </LogoLink>
         )}
       </div>
       <SectionNavigation activeSection={activeSection} onNavigate={onNavigate} role={role} />
@@ -672,13 +696,14 @@ export default function Home() {
                 <IconChevronLeft aria-hidden="true" className="size-5" />
               </button>
             ) : (
-              <a
+              <LogoLink
                 aria-label="GAP-IT Overview"
+                alternateHref="/maintainxepert/login"
                 className="flex shrink-0 items-center"
                 href="/workspace"
               >
                 <BrandLogo className="h-auto w-[clamp(4rem,20vw,10rem)]" />
-              </a>
+              </LogoLink>
             )}
             <div className={`${!showProfile && activeSection === "overview" ? "max-md:hidden " : ""}min-w-0 flex-1`}>
               <p className="truncate text-sm font-semibold text-[var(--text)]">

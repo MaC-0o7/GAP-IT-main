@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes } from 'react';
 
@@ -36,7 +36,6 @@ export interface GridScanProps extends Omit<HTMLAttributes<HTMLDivElement>, 'sty
   intro?: boolean;
   lightMode?: boolean;
   dpr?: number;
-  paused?: boolean;
   style?: CSSProperties;
 }
 
@@ -537,7 +536,6 @@ export const GridScan = ({
   intro = true,
   lightMode = false,
   dpr,
-  paused = false,
   className = '',
   style,
   ...rest
@@ -547,8 +545,6 @@ export const GridScan = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
   const headRef = useRef<Head | null>(null);
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
   const [status, setStatus] = useState<Status>('loading');
   const settings: Settings = {
     linesColor: linesColor ?? (lightMode ? '#d4d4d8' : '#4d4757'),
@@ -625,15 +621,6 @@ export const GridScan = ({
     };
 
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const capabilities = navigator as Navigator & {
-      connection?: { saveData?: boolean };
-      deviceMemory?: number;
-    };
-    const lowPower =
-      reduce ||
-      capabilities.connection?.saveData === true ||
-      (capabilities.deviceMemory ?? Number.POSITIVE_INFINITY) <= 4 ||
-      (capabilities.hardwareConcurrency ?? Number.POSITIVE_INFINITY) <= 4;
     const view = { width: 1, height: 1, ratio: 1 };
     const eye = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, f: EYE_DISTANCE, vf: 0, tf: EYE_DISTANCE };
     const pointer = { x: 0, y: 0, inside: false };
@@ -846,11 +833,7 @@ export const GridScan = ({
 
     const frame = (now: number) => {
       raf = 0;
-      if (!visible || document.hidden || pausedRef.current) return;
-      if (last && lowPower && now - last < 1000 / 30) {
-        raf = requestAnimationFrame(frame);
-        return;
-      }
+      if (!visible || document.hidden) return;
       const s = settingsRef.current;
       const dt = last ? clamp((now - last) / 1000, 0.001, 0.05) : 1 / 60;
       last = now;
@@ -907,7 +890,7 @@ export const GridScan = ({
     };
 
     function wake() {
-      if (!raf && visible && !document.hidden && !pausedRef.current) raf = requestAnimationFrame(frame);
+      if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
     }
 
     const locate = (event: PointerEvent) => {
@@ -1032,15 +1015,13 @@ export const GridScan = ({
       [sceneBuffer, bloomBufferA, bloomBufferB].forEach(buffer => gl.deleteFramebuffer(buffer));
       gl.deleteVertexArray(vao);
       [room, down, blur, composite].forEach(item => gl.deleteProgram(item.program));
-      if (process.env.NODE_ENV === 'production') {
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-      }
+      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, []);
 
   useEffect(() => {
     wakeRef.current?.();
-  }, [paused]);
+  });
 
   useEffect(() => {
     if (!enableWebcam) return undefined;

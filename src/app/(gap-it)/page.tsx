@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { IconMail, IconMapPin, IconPhone } from "@tabler/icons-react";
 import Link from "next/link";
+import { LogoLink } from "@/components/LogoLink";
 import { AnimatedThemeToggler } from "@/registry/magicui/animated-theme-toggler";
 import { BrandLogo } from "@/components/ui/sidebar";
 import { LanguageSelector } from "@/components/ui/language-selector";
+import { HomeGridScan } from "@/components/home/home-grid-scan";
 import { HomeText, HomeTextRevealContext } from "@/components/home/home-text";
 import {
   HomeAbout,
@@ -145,10 +147,11 @@ export default function HomePage() {
 
   return (
     <>
+    <HomeGridScan />
     <div className="relative z-10">
       <main className="home-page overflow-x-clip bg-transparent text-[var(--text)]">
           <header className="home-site-nav relative z-[var(--z-sticky)] mx-auto flex min-h-16 w-full max-w-7xl items-center justify-between gap-2 px-4 py-2 sm:px-6" style={{ paddingTop: "max(.5rem, env(safe-area-inset-top))" }}>
-            <Link aria-label={t("home.homeLink")} className="shrink-0" href="/"><BrandLogo className="h-auto w-[clamp(100px,16vw,150px)]" priority /></Link>
+            <LogoLink alternateHref="/maintainxepert/login" aria-label={t("home.homeLink")} className="shrink-0" href="/"><BrandLogo className="h-auto w-[clamp(100px,16vw,150px)]" priority /></LogoLink>
             <div className="flex shrink-0 items-center gap-2">
               <LanguageSelector />
               <AnimatedThemeToggler isDark={theme === "dark"} label={t("shell.switchTheme", { theme: t(theme === "dark" ? "shell.light" : "shell.dark") })} onToggle={toggleTheme} />
@@ -200,7 +203,7 @@ export default function HomePage() {
       <HomeTextRevealContext.Provider value>
         <footer className="home-site-footer border-t border-[var(--border)] px-5 py-[var(--space-5)] sm:px-8">
           <div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <Link aria-label={t("home.homeLink")} className="w-fit" href="/"><BrandLogo className="h-auto w-28" /></Link>
+            <LogoLink alternateHref="/maintainxepert/login" aria-label={t("home.homeLink")} className="w-fit" href="/"><BrandLogo className="h-auto w-28" /></LogoLink>
             <nav aria-label={t("home.footerNavigation")} className="flex flex-wrap gap-x-5 gap-y-2">
               <a className="home-footer-link" href="#features"><HomeText as="span">{t("home.featuresTitle")}</HomeText></a>
               <a className="home-footer-link" href="#about"><HomeText as="span">{t("auth.about")}</HomeText></a>

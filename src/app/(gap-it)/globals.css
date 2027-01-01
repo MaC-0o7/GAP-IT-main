@@ -505,11 +505,11 @@ html .workspace-mobile-drawer {
 }
 
 .home-page .home-section:not(.home-hero-section) {
-  background-color: transparent;
+  background-color: var(--surface);
 }
 
 .home-page .home-section.home-section-tint {
-  background: transparent;
+  background-color: var(--surface-secondary);
 }
 
 .home-section-content {
@@ -604,18 +604,35 @@ html .workspace-mobile-drawer {
 }
 
 .home-grid-scan {
-  position: absolute;
+  position: fixed;
   z-index: 0;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
-  height: 100%;
+  height: 100vh;
+  height: 100lvh;
+  overflow: hidden;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 40%, #ECFEFF 0%, #FFFFFF 100%);
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 40%, #FFFFFF 0%, #F6F1EA 60%, #EFE8DF 100%);
+}
+
+.home-grid-scan::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    color-mix(in srgb, var(--bg) 65%, transparent) 0%,
+    transparent 70%
+  );
+  content: "";
+  pointer-events: none;
 }
 
 .site-backgrounds {
   position: fixed;
-  z-index: 1;
+  z-index: 0;
   inset: 0;
   isolation: isolate;
   pointer-events: none;
@@ -634,6 +651,50 @@ html .workspace-mobile-drawer {
   opacity: 1;
 }
 
+.site-background-layer::after {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(6, 182, 212, 0.12) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(6, 182, 212, 0.12) 1px, transparent 1px);
+  background-size: 48px 48px;
+  animation: site-background-grid-pan 1.5s linear infinite;
+  content: "";
+  pointer-events: none;
+}
+
+.site-background-light {
+  background-color: #FFFFFF;
+  background-image: radial-gradient(circle at 50% 20%, rgba(14, 165, 233, 0.12), transparent 48%);
+}
+
+.site-background-dark {
+  background-color: #05020C;
+  background-image: radial-gradient(circle at 50% 20%, rgba(124, 58, 237, 0.18), transparent 52%);
+}
+
+.site-background-dark::after {
+  background-image:
+    linear-gradient(rgba(167, 139, 250, 0.18) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(167, 139, 250, 0.18) 1px, transparent 1px);
+}
+
+@keyframes site-background-grid-pan {
+  from {
+    background-position: 0 0, 0 0;
+  }
+  to {
+    background-position: 48px 48px, 48px 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-background-layer::after {
+    animation-duration: 4s;
+  }
+}
+
 .site-background-light > div {
   display: block;
   width: 100%;
@@ -641,11 +702,12 @@ html .workspace-mobile-drawer {
 }
 
 .dark .home-grid-scan {
-  background: radial-gradient(ellipse at 50% 40%, #1C2541 0%, #0B132B 55%, #050A18 100%);
+  background: radial-gradient(ellipse at 50% 40%, #16202B 0%, #0F1318 60%, #080B0F 100%);
 }
 
 .home-grid-scan > div {
   position: absolute;
+  z-index: 0;
   inset: 0;
   display: block;
   width: 100%;
@@ -1140,7 +1202,7 @@ html .workspace-mobile-drawer {
 .home-site-footer {
   position: relative;
   z-index: 1;
-  background-color: transparent;
+  background-color: var(--surface);
   padding-inline: max(var(--page-pad), env(safe-area-inset-left)) max(var(--page-pad), env(safe-area-inset-right));
   padding-bottom: max(var(--space-5), env(safe-area-inset-bottom));
 }
@@ -2087,6 +2149,22 @@ html body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-family);
+}
+
+:root:has(.home-grid-scan) {
+  background-color: #EFE8DF;
+}
+
+:root.dark:has(.home-grid-scan) {
+  background-color: #080B0F;
+}
+
+:root:has(.home-grid-scan) body {
+  background-color: #EFE8DF;
+}
+
+:root.dark:has(.home-grid-scan) body {
+  background-color: #080B0F;
 }
 
 html .font-mono {

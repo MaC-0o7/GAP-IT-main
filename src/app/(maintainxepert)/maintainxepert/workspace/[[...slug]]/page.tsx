@@ -1,0 +1,466 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  IconActivity, IconAlertTriangle, IconBell, IconBox, IconCalendarEvent, IconChartBar,
+  IconChevronDown, IconClipboardCheck, IconClock, IconDashboard, IconDownload, IconFilter,
+  IconGauge, IconMenu2, IconPackage, IconPlus, IconQrcode, IconRefresh, IconSearch,
+  IconSettings, IconTool, IconUsers, IconX, IconBuildingFactory2, IconCheck, IconLayoutKanban,
+  IconTable, IconArrowUpRight, IconSun, IconMoon, IconDeviceDesktop, IconCircleCheck,
+} from "@tabler/icons-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { toast } from "sonner";
+import { brand } from "@/lib/maintainxepert/brand";
+import { canAccess, demoRepository, getLoginCredentials, removeLoginCredential, saveLoginCredential, seedData, type Asset, type DemoData, type ModuleName, type Part, type Role, type Schedule, type WorkOrder, type WorkStatus } from "@/lib/maintainxepert/data";
+import { useLocale } from "@/lib/maintainxepert/i18n/locale";
+import { LanguageSelector } from "@/components/maintainxepert/LanguageSelector";
+import { usePermission } from "@/lib/maintainxepert/hooks";
+import { BrandLogo } from "@/components/maintainxepert/BrandLogo";
+import { LogoLink } from "@/components/LogoLink";
+import { LatticeLoader } from "@/components/maintainxepert/reactbits/LatticeLoader";
+import { BorderGlow } from "@/components/maintainxepert/reactbits/BorderGlow";
+import {
+  Badge, Button, Card, DatePicker, Dialog, Drawer, EmptyState, IconButton, Input,
+  Pagination, PriorityBadge, Select, StatusBadge, Table, Tabs, Textarea, ThemeToggle, Timeline,
+} from "@/components/maintainxepert/ui";
+import { Toaster } from "sonner";
+
+const Charts = dynamic(() => import("@/components/maintainxepert/DashboardCharts").then((mod) => mod.DowntimeChart), { ssr: false, loading: () => <ChartLoading label="Preparing trend…" /> });
+const StatusChart = dynamic(() => import("@/components/maintainxepert/DashboardCharts").then((mod) => mod.WorkStatusChart), { ssr: false, loading: () => <ChartLoading label="Preparing chart…" /> });
+
+const modules: { name: ModuleName; slug: string; icon: typeof IconDashboard; group: string }[] = [
+  { name: "Dashboard", slug: "dashboard", icon: IconDashboard, group: "Overview" },
+  { name: "Assets", slug: "assets", icon: IconGauge, group: "Manage" },
+  { name: "Work Orders", slug: "work-orders", icon: IconClipboardCheck, group: "Manage" },
+  { name: "Preventive Maintenance", slug: "preventive-maintenance", icon: IconCalendarEvent, group: "Manage" },
+  { name: "Inspections", slug: "inspections", icon: IconCircleCheck, group: "Manage" },
+  { name: "Spare Parts", slug: "spare-parts", icon: IconPackage, group: "Manage" },
+  { name: "Downtime", slug: "downtime", icon: IconClock, group: "Insights" },
+  { name: "Alerts", slug: "alerts", icon: IconBell, group: "Insights" },
+  { name: "Reports", slug: "reports", icon: IconChartBar, group: "Insights" },
+  { name: "Users & Roles", slug: "users-roles", icon: IconUsers, group: "Admin" },
+  { name: "Settings", slug: "settings", icon: IconSettings, group: "Admin" },
+];
+const moduleForSlug = (slug: string | undefined) => modules.find((item) => item.slug === slug)?.name || "Dashboard";
+const orderStatuses: WorkStatus[] = ["Open", "In progress", "On hold", "Completed"];
+const statusLabel = (value: string, t: (key: string) => string) => t(value);
+const currentDate = () => new Date().toISOString().slice(0, 10);
+
+type Session = { username: string; name: string; role: Role };
+type FieldDef = { key: string; label: string; type?: string; required?: boolean; options?: string[] };
+
+export default function WorkspacePage() {
+  const { t, formatDate, formatNumber } = useLocale();
+  const router = useRouter();
+  const pathname = usePathname();
+  const activeModule = moduleForSlug(pathname.split("/").filter(Boolean).at(-1));
+  const [session, setSession] = useState<Session | null>(null);
+  const [data, setData] = useState<DemoData>(seedData);
+  const [ready, setReady] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [mobileNav, setMobileNav] = useState(false);
+  const [theme, setTheme] = useState("system");
+  const [addOpen, setAddOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [assetTab, setAssetTab] = useState("Overview");
+  const [view, setView] = useState("Table");
+  const [filter, setFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const allowed = usePermission(session?.role || null);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("equipexpert-session");
+      if (!stored) { router.replace("/maintainxepert/login"); return; }
+      setSession(JSON.parse(stored) as Session);
+      setData(demoRepository.load());
+      setTheme(document.documentElement.dataset.themeChoice || "system");
+      setReady(true);
+    } catch {
+      localStorage.removeItem("equipexpert-session");
+      router.replace("/maintainxepert/login");
+    }
+  }, [router]);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => demoRepository.save(data), 220);
+    return () => window.clearTimeout(timer);
+  }, [data, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    setLoading(true);
+    const timer = window.setTimeout(() => setLoading(false), 260);
+    return () => window.clearTimeout(timer);
+  }, [activeModule, ready]);
+
+  const navigate = (module: ModuleName) => {
+    const item = modules.find((entry) => entry.name === module);
+    if (item) { router.push(`/maintainxepert/workspace/${item.slug}`); setMobileNav(false); setQuery(""); setFilter("All"); }
+  };
+  const signOut = () => {
+    try { localStorage.removeItem("equipexpert-session"); } catch { /* Session expires on route transition regardless. */ }
+    setSession(null);
+    router.replace("/maintainxepert/login");
+  };
+  const changeTheme = (value: string) => {
+    setTheme(value);
+    document.documentElement.dataset.themeChoice = value;
+    document.documentElement.dataset.theme = value === "dark" || (value === "system" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+    try { localStorage.setItem("equipexpert-theme", value); } catch { toast.error("Could not save the theme preference."); }
+  };
+  const updateData = useCallback((update: (previous: DemoData) => DemoData) => setData((previous) => update(previous)), []);
+  const openCreate = () => { setAddOpen(true); };
+  const addRecord = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const get = (key: string) => String(form.get(key) || "").trim();
+    const id = `${activeModule === "Assets" ? "AST" : activeModule === "Work Orders" ? "WO" : activeModule === "Preventive Maintenance" ? "PM" : activeModule === "Spare Parts" ? "PT" : activeModule === "Downtime" ? "DT" : activeModule === "Users & Roles" ? "USR" : "IN"}-${String(Date.now()).slice(-5)}`;
+    if (activeModule === "Assets") {
+      const asset: Asset = { id, name: get("name"), tag: get("tag"), category: get("category"), plant: get("plant"), area: get("area"), manufacturer: get("manufacturer"), model: get("model"), serial: get("serial"), installDate: get("installDate") || currentDate(), status: "Operational", criticality: get("criticality") as Asset["criticality"], meter: Number(get("meter") || 0) };
+      updateData((p) => ({ ...p, assets: [asset, ...p.assets] }));
+    } else if (activeModule === "Work Orders") {
+      const order: WorkOrder = { id, title: get("title"), asset: get("asset"), type: session?.role === "Operator" ? "Corrective" : get("type") as WorkOrder["type"], priority: get("priority") as WorkOrder["priority"], status: "Open", assignee: session?.role === "Operator" ? session.name : get("assignee"), dueDate: get("dueDate") || currentDate(), estimatedHours: Number(get("estimatedHours") || 1), actualHours: 0, partsUsed: [], comments: [], createdBy: session?.name };
+      updateData((p) => ({ ...p, workOrders: [order, ...p.workOrders] }));
+    } else if (activeModule === "Preventive Maintenance") {
+      const schedule: Schedule = { id, title: get("title"), asset: get("asset"), frequency: get("frequency"), nextDate: get("nextDate") || currentDate(), type: get("scheduleType") as Schedule["type"], status: "Scheduled" };
+      updateData((p) => ({ ...p, schedules: [schedule, ...p.schedules] }));
+    } else if (activeModule === "Spare Parts") {
+      const part: Part = { id, name: get("name"), sku: get("sku"), stock: Number(get("stock")), minimum: Number(get("minimum")), unitCost: Number(get("unitCost")), location: get("location") };
+      updateData((p) => ({ ...p, parts: [part, ...p.parts] }));
+    } else if (activeModule === "Downtime") {
+      const event = { id, asset: get("asset"), cause: get("cause"), start: `${get("date") || currentDate()}T${get("time") || "08:00"}`, end: "" };
+      updateData((p) => ({ ...p, downtime: [event, ...p.downtime] }));
+    } else if (activeModule === "Users & Roles") {
+      const role = get("role") as Role;
+      const username = get("username").toLowerCase();
+      const password = get("password");
+      if (!username || !password) {
+        toast.error(t("Username and password are required."));
+        return;
+      }
+      const duplicate = data.users.some((user) => user.username.toLowerCase() === username);
+      if (duplicate) {
+        toast.error(t("That username is already in use."));
+        return;
+      }
+      updateData((p) => ({ ...p, users: [...p.users, { id, name: get("name"), username, role }] }));
+      saveLoginCredential(username, password, role, get("name"));
+      toast.success(t("Login account created for {role}.", { role: t(role) }));
+    } else if (activeModule === "Inspections") {
+      const fail = get("result") === "Fail";
+      if (fail) {
+        const order: WorkOrder = { id: `WO-${String(Date.now()).slice(-5)}`, title: `Corrective action: ${get("title")}`, asset: get("asset"), type: "Corrective", priority: "High", status: "Open", assignee: session?.name || "Unassigned", dueDate: currentDate(), estimatedHours: 1, actualHours: 0, partsUsed: [], comments: [get("notes")] };
+        updateData((p) => ({ ...p, workOrders: [order, ...p.workOrders] }));
+        toast.success(t("Failed check logged and corrective work order created."));
+      } else toast.success(t("Inspection result recorded."));
+    }
+    setAddOpen(false);
+    if (activeModule !== "Inspections") toast.success(t("{item} added.", { item: t(activeModule === "Work Orders" ? "Work order" : activeModule.slice(0, -1)) }));
+  };
+
+  if (!session || !ready) return <main className="workspace-loading"><LatticeLoader /></main>;
+  const canCreate = allowed(activeModule, "create");
+  const navForRole = modules.filter((item) => canAccess(session.role, item.name));
+  if (!allowed(activeModule)) return <div className="workspace-shell"><WorkspaceNav active="Dashboard" role={session.role} modules={navForRole} onNavigate={navigate} onSignOut={signOut} mobile={mobileNav} setMobile={setMobileNav} /><main className="workspace-main"><TopBar title={t(activeModule)} query={query} setQuery={setQuery} count={data.alerts.filter((item) => !item.read).length} onAlerts={() => navigate("Alerts")} onMobile={() => setMobileNav(true)} /><div className="page-content"><Card className="no-access"><IconAlertTriangle size={24} /><h2>{t("common.noAccess")}</h2><Button onClick={() => navigate("Dashboard")}>{t("Return to dashboard")}</Button></Card></div></main><Toaster position="bottom-right" richColors /></div>;
+
+  return <div className="workspace-shell">
+    <WorkspaceNav active={activeModule} role={session.role} modules={navForRole} onNavigate={navigate} onSignOut={signOut} mobile={mobileNav} setMobile={setMobileNav} />
+    <main className="workspace-main">
+      <TopBar title={t(activeModule)} query={query} setQuery={setQuery} count={data.alerts.filter((item) => !item.read).length} onAlerts={() => navigate("Alerts")} onMobile={() => setMobileNav(true)} />
+      <AnimatePresence mode="wait">
+        <motion.div key={activeModule} className="page-content" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .15 }}>
+          <div className="page-header"><div><div className="breadcrumb">{t("Workspace")} <span>/</span> {t(activeModule)}</div><h1>{t(activeModule)}</h1><p>{t(getDescription(activeModule))}</p></div><div className="page-actions">
+            {activeModule === "Work Orders" && <div className="view-toggle"><button className={view === "Table" ? "active" : ""} onClick={() => setView("Table")} aria-label={t("Table view")} title={t("Table view")}><IconTable size={17} /></button><button className={view === "Kanban" ? "active" : ""} onClick={() => setView("Kanban")} aria-label={t("Kanban view")} title={t("Kanban view")}><IconLayoutKanban size={18} /></button></div>}
+            {canCreate && ["Assets", "Work Orders", "Preventive Maintenance", "Inspections", "Spare Parts", "Downtime", "Users & Roles"].includes(activeModule) && <Button onClick={openCreate}><IconPlus size={17} /> {getCreateLabel(activeModule, t)}</Button>}
+            {activeModule === "Reports" && canAccess(session.role, "Reports", "export") && <Button variant="secondary" onClick={() => exportCsv(data, filter)}><IconDownload size={17} /> {t("Export CSV")}</Button>}
+          </div></div>
+          {loading ? <div className="delayed-loader"><LatticeLoader /></div> :
+            activeModule === "Dashboard" ? <Dashboard data={data} go={navigate} /> :
+            activeModule === "Settings" ? <Settings data={data} updateData={updateData} theme={theme} setTheme={changeTheme} resetOpen={() => setResetOpen(true)} canEdit={session.role === "Admin"} /> :
+            <ModuleView module={activeModule} data={data} query={query} setQuery={setQuery} filter={filter} setFilter={setFilter} page={page} setPage={setPage} view={view} setView={setView} updateData={updateData} openCreate={openCreate} onSelectAsset={(asset) => setSelectedAsset(asset)} session={session} />}
+        </motion.div>
+      </AnimatePresence>
+    </main>
+    <Dialog open={addOpen} onClose={() => setAddOpen(false)} title={getCreateLabel(activeModule, t)}>
+      <CreateForm module={activeModule} data={data} onSubmit={addRecord} onCancel={() => setAddOpen(false)} />
+    </Dialog>
+    <Dialog open={Boolean(selectedAsset)} onClose={() => setSelectedAsset(null)} title={selectedAsset?.name || t("Asset details")}>
+      {selectedAsset && <div className="asset-detail"><Tabs value={assetTab} options={["Overview", "History", "Documents", "Parts"]} onChange={setAssetTab} />
+        {assetTab === "Overview" ? <div className="asset-overview"><div className="asset-qr"><QRCodeSVG value={`MaintainXpert:${selectedAsset.id}`} size={120} /><span>{selectedAsset.tag}</span><Button variant="secondary" onClick={() => window.print()}><IconQrcode size={16} /> {t("Print tag")}</Button></div><div className="asset-facts">{[["Asset ID", selectedAsset.id], ["Category", selectedAsset.category], ["Plant / Area", `${selectedAsset.plant} · ${selectedAsset.area}`], ["Manufacturer", selectedAsset.manufacturer], ["Model", selectedAsset.model], ["Serial number", selectedAsset.serial], ["Install date", formatDate(selectedAsset.installDate)], ["Meter reading", `${formatNumber(selectedAsset.meter)} ${t("hrs")}`]].map(([label, value]) => <div key={label}><span>{t(label)}</span><b>{value}</b></div>)}</div><StatusBadge>{selectedAsset.status}</StatusBadge><Button variant="secondary" onClick={() => { const assetStatuses: Asset["status"][] = ["Operational", "Under maintenance", "Down", "Retired"]; const next = window.prompt(t("Set asset status ({options})", { options: assetStatuses.map((status) => t(status)).join(", ") }), t(selectedAsset.status)); if (!next) return; const nextStatus = assetStatuses.find((status) => next.trim().toLocaleLowerCase() === t(status).toLocaleLowerCase() || next.trim() === status); if (!nextStatus) { toast.error(t("Select a valid status from the listed options.")); return; } updateData((p) => ({ ...p, assets: p.assets.map((a) => a.id === selectedAsset.id ? { ...a, status: nextStatus } : a) })); setSelectedAsset({ ...selectedAsset, status: nextStatus }); }}>{t("Update status")}</Button></div> :
+        assetTab === "History" ? <Timeline items={data.workOrders.filter((order) => order.asset === selectedAsset.name).map((order) => ({ title: order.title, date: order.dueDate, detail: `${order.id} · ${t(order.status)}` }))} /> :
+        assetTab === "Documents" ? <EmptyState title={t("No documents attached")} detail={t("Equipment manuals and service records can be kept with this asset.")} /> :
+        <div className="detail-list">{data.parts.slice(0, 3).map((part) => <div key={part.id}><span>{part.name}</span><b>{part.stock} {t("in stock")}</b></div>)}</div>}
+      </div>}
+    </Dialog>
+    <Dialog open={resetOpen} onClose={() => setResetOpen(false)} title={t("Reset demo data")}>
+      <p className="dialog-copy">{t("This replaces all local demo changes with the original MaintainXpert sample data. This cannot be undone.")}</p>
+      <div className="dialog-actions"><Button variant="secondary" onClick={() => setResetOpen(false)}>{t("Cancel")}</Button><Button variant="danger" onClick={() => { updateData(() => demoRepository.reset()); setResetOpen(false); toast.success(t("Demo data restored.")); }}>{t("Reset data")}</Button></div>
+    </Dialog>
+    <Toaster position="bottom-right" richColors closeButton />
+  </div>;
+}
+
+function WorkspaceNav({ active, role, modules: allowedModules, onNavigate, onSignOut, mobile, setMobile }: { active: ModuleName; role: Role; modules: typeof modules; onNavigate: (module: ModuleName) => void; onSignOut: () => void; mobile: boolean; setMobile: (value: boolean) => void }) {
+  const { t } = useLocale();
+  const content = <><div className="sidebar-brand"><LogoLink alternateHref="/" href="/maintainxepert" className="sidebar-brand-link" aria-label={t("Go to home page")} onSingleClick={() => setMobile(false)}><span className="brand-symbol"><BrandLogo alt="" className="brand-logo" /></span><span className="sidebar-brand-copy"><b className="brand-name">{brand.tagline}</b></span></LogoLink><IconButton label={t("Close menu")} className="mobile-close" onClick={() => setMobile(false)}><IconX size={19} /></IconButton></div>
+    <div className="workspace-badge"><span className="workspace-badge-mark">NP</span><span className="workspace-badge-label"><b>North Plant</b><small>{t("Operations workspace")}</small></span><IconChevronDown className="sidebar-chevron" size={15} /></div>
+    <nav className="side-nav" aria-label={t("Workspace modules")}>{["Overview", "Manage", "Insights", "Admin"].map((group) => {
+      const groupItems = allowedModules.filter((item) => item.group === group);
+      if (!groupItems.length) return null;
+      return <div className="nav-group" key={group}><span className="nav-group-label">{t(group)}</span>{groupItems.map(({ name, slug, icon: Icon }) => <button key={slug} className={active === name ? "nav-link nav-active" : "nav-link"} aria-current={active === name ? "page" : undefined} onClick={() => onNavigate(name)} title={t(name)}><Icon size={19} stroke={1.8} /><span className="nav-copy">{t(name)}</span>{name === "Alerts" && <span className="nav-count">3</span>}</button>)}</div>;
+    })}</nav>
+    <div className="sidebar-bottom"><button type="button" className="sidebar-help" onClick={() => onNavigate("Settings")}><span className="help-icon"><IconTool size={17} /></span><span className="sidebar-brand-copy"><b>{t("Need a hand?")}</b><small>{t("Open workspace settings")}</small></span><IconArrowUpRight size={15} /></button><button type="button" onClick={onSignOut} className="sidebar-account"><span className="avatar">AM</span><span className="sidebar-brand-copy"><b>{t(role)}</b><small>{t("Demo workspace")}</small></span><IconChevronDown size={15} /></button></div></>;
+  return <><aside className="sidebar frosted"><div className="sidebar-content">{content}</div></aside><Drawer open={mobile} onClose={() => setMobile(false)}><div className="mobile-sidebar">{content}</div></Drawer></>;
+}
+
+function TopBar({ title, query, setQuery, count, onAlerts, onMobile }: { title: string; query: string; setQuery: (value: string) => void; count: number; onAlerts: () => void; onMobile: () => void }) {
+  const { t, formatNumber } = useLocale();
+  const setTheme = (value: string) => {
+    document.documentElement.dataset.themeChoice = value;
+    document.documentElement.dataset.theme = value === "dark" || (value === "system" && matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+    try { localStorage.setItem("equipexpert-theme", value); } catch { toast.error(t("Could not save the theme preference.")); }
+  };
+  const cycleTheme = () => {
+    const current = document.documentElement.dataset.theme || "light";
+    setTheme(current === "dark" ? "light" : "dark");
+    toast.success(t("Appearance preference updated."));
+  };
+  return <header className="topbar frosted"><div className="topbar-left"><IconButton label={t("Open navigation")} className="mobile-menu" onClick={onMobile}><IconMenu2 size={21} /></IconButton><div className="topbar-title">{title}</div><div className="topbar-search"><IconSearch size={17} /><input aria-label={t("action.search")} placeholder={t("Search assets, work orders…")} value={query} onChange={(e) => setQuery(e.target.value)} /><kbd>⌘ K</kbd></div></div><div className="topbar-right"><span className="demo-pill"><i />{t("app.demo")}</span><LanguageSelector /><IconButton label={t("Change appearance")} onClick={cycleTheme}><ThemeGlyph /></IconButton><IconButton label={t("{count} unread notifications", { count: formatNumber(count) })} onClick={onAlerts} className="notification-button"><IconBell size={19} />{count > 0 && <span className="notification-dot">{formatNumber(count)}</span>}</IconButton></div></header>;
+}
+function ThemeGlyph() {
+  const theme = typeof document === "undefined" ? "light" : document.documentElement.dataset.theme;
+  return theme === "dark" ? <IconMoon size={18} /> : theme === "light" ? <IconSun size={18} /> : <IconDeviceDesktop size={18} />;
+}
+
+function ChartLoading({ label }: { label: string }) {
+  const { t } = useLocale();
+  return <div className="chart-loading">{t(label)}</div>;
+}
+
+function Dashboard({ data, go }: { data: DemoData; go: (module: ModuleName) => void }) {
+  const { t, locale, formatDate, formatNumber } = useLocale();
+  const today = currentDate();
+  const open = data.workOrders.filter((item) => item.status !== "Completed");
+  const overdue = data.workOrders.filter((item) => item.status !== "Completed" && item.dueDate < today);
+  const down = data.assets.filter((item) => item.status === "Down");
+  const pmDue = data.workOrders.filter((item) => item.type === "Preventive" && item.dueDate <= today);
+  const compliant = pmDue.filter((item) => item.status === "Completed" && (item.completedDate || item.dueDate) <= item.dueDate).length;
+  const compliance = pmDue.length ? Math.round(compliant / pmDue.length * 100) : 100;
+  const statusCounts = orderStatuses.map((status) => data.workOrders.filter((item) => item.status === status).length);
+  const stats = [
+    { title: t("dashboard.openOrders"), value: formatNumber(open.length), change: t("3 need attention"), icon: IconClipboardCheck, tone: "orange" },
+    { title: t("dashboard.overdue"), value: formatNumber(overdue.length), change: t("Requires follow-up"), icon: IconAlertTriangle, tone: "red" },
+    { title: t("dashboard.assetsDown"), value: formatNumber(down.length), change: t("Unplanned downtime"), icon: IconGauge, tone: "purple" },
+    { title: t("dashboard.pmCompliance"), value: `${formatNumber(compliance)}%`, change: t("This month"), icon: IconCalendarEvent, tone: "teal" },
+  ];
+  const upcoming = [...data.schedules].sort((a, b) => a.nextDate.localeCompare(b.nextDate)).slice(0, 3);
+  const mttrHours = data.workOrders.filter((item) => item.type === "Corrective" && item.status === "Completed").reduce((sum, item) => sum + item.actualHours, 0) / Math.max(1, data.workOrders.filter((item) => item.type === "Corrective" && item.status === "Completed").length);
+  return <div className="dashboard-grid">
+    <div className="dashboard-welcome"><div><span className="greeting-eyebrow"><span className="greeting-dot" /> {t("LIVE OPERATIONS SNAPSHOT")}</span><h2>{t("dashboard.welcome")}</h2><p>{t("dashboard.subtitle")}</p></div><div className="welcome-right"><span className="date-chip">{formatDate(new Date(), { weekday: "long", month: "short", day: "numeric" })}</span><span className="welcome-shift"><IconActivity size={15} /> {t("Day shift in progress")}</span></div></div>
+    {stats.map(({ title, value, change, icon: Icon, tone }) => <Card key={title} className={`kpi-card kpi-${tone}`}><div className="kpi-top"><span>{title}</span><span className="kpi-icon"><Icon size={18} /></span></div><strong>{value}</strong><small>{change}</small></Card>)}
+    <Card className="chart-card status-chart-card"><div className="card-heading"><div><h3>{t("dashboard.status")}</h3><p>{t("Current workload distribution")}</p></div><button className="text-link" onClick={() => go("Work Orders")}>{t("action.viewAll")} <IconArrowUpRight size={15} /></button></div><div className="status-chart-layout"><StatusChart values={statusCounts} /><div className="status-legend">{orderStatuses.map((status, i) => <div key={status}><i className={`legend-dot legend-${i}`} /><span>{statusLabel(status, t)}</span><b>{formatNumber(statusCounts[i])}</b></div>)}</div></div></Card>
+    <Card className="chart-card trend-card"><div className="card-heading"><div><h3>{t("dashboard.downtime")}</h3><p>{t("Hours lost · last 7 days")}</p></div><Badge tone="blue">{t("This week")}</Badge></div><div className="trend-chart"><Charts /></div><div className="chart-summary"><span>{t("Average downtime")}</span><b>{formatNumber(1.2)} {t("hrs / day")}</b></div></Card>
+    <Card className="list-card upcoming-card"><div className="card-heading"><div><h3>{t("dashboard.upcoming")}</h3><p>{t("Scheduled preventive work")}</p></div><button className="text-link" onClick={() => go("Preventive Maintenance")}>{t("action.viewAll")} <IconArrowUpRight size={15} /></button></div><div className="upcoming-list">{upcoming.map((schedule) => <div className="upcoming-row" key={schedule.id}><span className="calendar-mini"><small>{new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(`${schedule.nextDate}T00:00:00`)).toUpperCase()}</small><b>{formatNumber(new Date(`${schedule.nextDate}T00:00:00`).getDate())}</b></span><div className="upcoming-copy"><b>{schedule.title}</b><small>{schedule.asset} · {schedule.frequency}</small></div><span className="due-label">{t(schedule.status)}</span></div>)}</div></Card>
+    <Card className="list-card alerts-card"><div className="card-heading"><div><h3>{t("dashboard.critical")}</h3><p>{t("Items that need attention")}</p></div><button className="text-link" onClick={() => go("Alerts")}>{t("action.viewAll")} <IconArrowUpRight size={15} /></button></div><div className="alert-list">{data.alerts.filter((item) => !item.read).slice(0, 3).map((alert) => <div className="alert-row" key={alert.id}><span className={`alert-mark alert-${alert.level.toLowerCase()}`}><IconAlertTriangle size={16} /></span><div><b>{alert.title}</b><small>{alert.detail}</small></div><time>{formatDate(alert.date)}</time></div>)}</div></Card>
+    <div className="dashboard-footnote"><span><IconActivity size={15} /> MTTR {formatNumber(mttrHours, { maximumFractionDigits: 1 })}{t("hrs")}</span><span>{t("Data updates automatically from your work orders and asset events")}</span><button onClick={() => go("Reports")}>{t("Explore reports")} <IconArrowUpRight size={15} /></button></div>
+  </div>;
+}
+
+function ModuleView({ module, data, query, setQuery, filter, setFilter, page, setPage, view, setView, updateData, openCreate, onSelectAsset, session }: {
+  module: ModuleName; data: DemoData; query: string; setQuery: (value: string) => void; filter: string; setFilter: (value: string) => void; page: number; setPage: (value: number) => void; view: string; setView: (value: string) => void; updateData: (update: (previous: DemoData) => DemoData) => void; openCreate: () => void; onSelectAsset: (asset: Asset) => void; session: Session;
+}) {
+  const { t, formatNumber, formatDate } = useLocale();
+  const rows = useMemo(() => rowsFor(module, data, session, t, formatDate, formatNumber), [module, data, session, t, formatDate, formatNumber]);
+  const shown = useMemo(() => {
+    const normalized = query.trim().toLowerCase();
+    return rows.filter((row) => {
+      const matchesSearch = !normalized || row.search.toLowerCase().includes(normalized);
+      const matchesFilter = filter === "All" || row.status === filter || row.priority === filter || (filter === "Low stock" && row.status === "Low stock");
+      return matchesSearch && matchesFilter;
+    });
+  }, [rows, query, filter]);
+  const pages = Math.max(1, Math.ceil(shown.length / 7));
+  const pageRows = shown.slice((page - 1) * 7, page * 7);
+  const createAllowed = canAccess(session.role, module, "create");
+  const filters = module === "Work Orders" ? ["All", ...orderStatuses] : module === "Assets" ? ["All", "Operational", "Under maintenance", "Down", "Retired"] : module === "Alerts" ? ["All", "Unread", "Read"] : module === "Spare Parts" ? ["All", "Low stock"] : module === "Inspections" ? ["All", "Pass", "Fail"] : ["All"];
+  const csvRows = shown.map((row) => row.columns.join(","));
+  const completedRepairs = data.workOrders.filter((item) => item.type === "Corrective" && item.status === "Completed");
+  const mttr = completedRepairs.reduce((sum, item) => sum + item.actualHours, 0) / Math.max(1, completedRepairs.length);
+  const downtimeHours = data.downtime.reduce((sum, event) => {
+    const start = new Date(event.start).getTime();
+    const end = event.end ? new Date(event.end).getTime() : Date.now();
+    return sum + (Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) / 3_600_000 : 0);
+  }, 0);
+  const failures = data.downtime.length;
+  const operatingHours = Math.max(0, data.assets.filter((asset) => asset.status !== "Retired").length * 720 - downtimeHours);
+  const mtbf = failures ? operatingHours / failures : 0;
+  const metricCards = module === "Reports" ? [
+    { title: "Mean time to repair", value: `${formatNumber(Math.round(mttr * 10) / 10)} ${t("hrs")}`, help: "Total completed corrective repair hours ÷ repairs" },
+    { title: "Mean time between failures", value: `${formatNumber(Math.round(mtbf))} ${t("hrs")}`, help: "Operating hours ÷ recorded downtime events" },
+    { title: "PM compliance", value: `${formatNumber(Math.round(data.workOrders.filter((x) => x.type === "Preventive" && x.status === "Completed").length / Math.max(1, data.workOrders.filter((x) => x.type === "Preventive").length) * 100))}%`, help: "Preventive orders completed on time" },
+  ] : module === "Downtime" ? [
+    { title: "Events this month", value: formatNumber(data.downtime.length), help: "Logged across all assets" },
+    { title: "Open events", value: formatNumber(data.downtime.filter((x) => !x.end).length), help: "Assets currently impacted" },
+    { title: "Mean time to repair", value: `${formatNumber(Math.max(1, Math.round(data.workOrders.filter((x) => x.status === "Completed").reduce((s, x) => s + x.actualHours, 0) / Math.max(1, data.workOrders.filter((x) => x.status === "Completed").length) * 10) / 10))} ${t("hrs")}`, help: "Average repair duration" },
+  ] : null;
+  const changeStatus = (id: string, next: string) => {
+    const current = data.workOrders.find((item) => item.id === id);
+    if (!current) return;
+    let actualHours = current.actualHours;
+    if (next === "Completed") {
+      const entered = window.prompt(t("Enter actual repair hours"), String(current.actualHours || current.estimatedHours));
+      if (entered === null) return;
+      actualHours = Number(entered);
+      if (!Number.isFinite(actualHours) || actualHours < 0) { toast.error(t("Actual hours must be a valid non-negative number.")); return; }
+    }
+    updateData((p) => ({ ...p, workOrders: p.workOrders.map((w) => w.id === id ? { ...w, status: next as WorkStatus, actualHours, completedDate: next === "Completed" ? currentDate() : undefined } : w) }));
+  };
+  const toggleAlert = (id: string) => updateData((p) => ({ ...p, alerts: p.alerts.map((a) => a.id === id ? { ...a, read: !a.read } : a) }));
+  const adjustStock = (id: string, amount: number) => updateData((p) => ({ ...p, parts: p.parts.map((x) => x.id === id ? { ...x, stock: Math.max(0, x.stock + amount) } : x) }));
+  const finishDowntime = (id: string) => updateData((p) => ({ ...p, downtime: p.downtime.map((x) => x.id === id ? { ...x, end: new Date().toISOString().slice(0, 16) } : x) }));
+  const removeUser = (id: string) => {
+    const user = data.users.find((item) => item.id === id);
+    if (user?.role === "Admin" && data.users.filter((item) => item.role === "Admin").length <= 1) { toast.error(t("The last Admin cannot be removed.")); return; }
+    if (window.confirm(t("Remove this demo user?"))) {
+      removeLoginCredential(user?.username || "");
+      updateData((p) => ({ ...p, users: p.users.filter((item) => item.id !== id) }));
+      toast.success(t("Demo user removed."));
+    }
+  };
+  const changeUserRole = (id: string) => {
+    const user = data.users.find((item) => item.id === id);
+    if (!user) return;
+    const roleOptions: Role[] = ["Admin", "Manager", "Technician", "Operator"];
+    const next = window.prompt(t("Enter one of these roles: {roles}", { roles: roleOptions.map((role) => t(role)).join(", ") }), t(user.role));
+    if (!next) return;
+    const role = roleOptions.find((item) => next.trim().toLocaleLowerCase() === t(item).toLocaleLowerCase() || next.trim() === item);
+    if (!role) { toast.error(t("Select a valid role from the listed options.")); return; }
+    if (user.role === "Admin" && role !== "Admin" && data.users.filter((item) => item.role === "Admin").length <= 1) {
+      toast.error(t("The last Admin cannot change roles."));
+      return;
+    }
+    const account = getLoginCredentials()[user.username.toLowerCase()];
+    updateData((p) => ({ ...p, users: p.users.map((item) => item.id === id ? { ...item, role } : item) }));
+    if (account) saveLoginCredential(user.username, account.password, role, user.name);
+    toast.success(t("{name} is now {role}.", { name: user.name, role: t(role) }));
+  };
+  const markAll = () => updateData((p) => ({ ...p, alerts: p.alerts.map((item) => ({ ...item, read: true })) }));
+  return <div className="module-stack">
+    {metricCards && <div className="report-metrics">{metricCards.map((item) => <Card key={item.title}><span>{t(item.title)}</span><b>{item.value}</b><small>{t(item.help)}</small></Card>)}</div>}
+    {module === "Inspections" && <Card className="inspection-banner"><span className="inspection-icon"><IconClipboardCheck size={20} /></span><div><b>{t("Run an equipment checklist")}</b><small>{t("Record a pass or fail result. Failed checks automatically create corrective work.")}</small></div><Button onClick={openCreate}><IconPlus size={16} /> {t("Start inspection")}</Button></Card>}
+    {module === "Preventive Maintenance" && <Card className="pm-summary"><div><IconCalendarEvent size={20} /><span><b>{t("{count} active schedules", { count: formatNumber(data.schedules.length) })}</b><small>{t("Calendar- and usage-based maintenance plans")}</small></span></div><div className="pm-next"><b>{formatNumber(data.schedules.filter((s) => s.nextDate <= currentDate()).length)}</b><small>{t("Due now")}</small></div><Button variant="secondary" onClick={() => { const current = data.schedules[0]; if (!current) { toast.error(t("Create a schedule before generating work.")); return; } const order: WorkOrder = { id: `WO-${String(Date.now()).slice(-5)}`, title: current.title, asset: current.asset, type: "Preventive", priority: "Medium", status: "Open", assignee: "Unassigned", dueDate: current.nextDate, estimatedHours: 1, actualHours: 0, partsUsed: [], comments: [] }; updateData((p) => ({ ...p, workOrders: [order, ...p.workOrders] })); toast.success(t("Preventive work order generated.")); }}>{t("Generate work order")}</Button></Card>}
+    <Card className="module-card"><div className="module-toolbar"><div className="module-search"><IconSearch size={16} /><Input aria-label={t("Search {module}…", { module: t(module) })} placeholder={t("Search {module}…", { module: t(module) })} value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} /></div><div className="toolbar-controls"><div className="filter-select"><IconFilter size={16} /><Select aria-label={t("Filter items")} value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }}>{filters.map((item) => <option key={item} value={item}>{t(item)}</option>)}</Select></div>{module === "Alerts" && <Button variant="secondary" onClick={markAll}><IconCheck size={16} /> {t("Mark all read")}</Button>}    {module === "Inspections" && <Button variant="secondary" onClick={() => { const fail = window.confirm(t("Record a failed checklist item? Choose OK to record fail, or Cancel to record pass.")); if (fail) { updateData((p) => ({ ...p, workOrders: [{ id: `WO-${String(Date.now()).slice(-5)}`, title: "Corrective action: safety inspection", asset: p.assets[0]?.name || "Equipment", type: "Corrective", priority: "High", status: "Open", assignee: session.name, dueDate: currentDate(), estimatedHours: 1, actualHours: 0, partsUsed: [], comments: ["Failed item needs review"] }, ...p.workOrders] })); toast.success(t("Corrective work order created from failed inspection.")); } else toast.success(t("Inspection passed and recorded.")); }}><IconClipboardCheck size={16} /> {t("Run checklist")}</Button>}</div></div>
+      {view === "Kanban" && module === "Work Orders" ? <div className="kanban-board">{orderStatuses.map((status) => <section className="kanban-column" key={status}><div className="kanban-heading"><span>{statusLabel(status, t)}</span><Badge>{formatNumber(data.workOrders.filter((w) => w.status === status).length)}</Badge></div>{data.workOrders.filter((w) => w.status === status).map((order) => <article className="kanban-card surface" key={order.id}><div><span className="muted">{order.id}</span><PriorityBadge>{order.priority}</PriorityBadge></div><b>{order.title}</b><small>{order.asset}</small><div className="kanban-footer"><span>{order.assignee}</span><select aria-label={t("Status for {id}", { id: order.id })} value={order.status} onChange={(e) => changeStatus(order.id, e.target.value)}>{orderStatuses.map((s) => <option key={s} value={s}>{t(s)}</option>)}</select></div></article>)}</section>)}</div> :
+      shown.length === 0 ? <EmptyState title={t("common.noResults")} detail={query ? t("Try another search or adjust the filter.") : t("New records will appear here once added.")} /> :
+      <Table><thead><tr>{columnHeads(module).map((head) => <th key={head}>{t(head)}</th>)}<th className="actions-head">{t("Actions")}</th></tr></thead><tbody>{pageRows.map((row) => <tr key={row.id} onClick={() => { const asset = data.assets.find((item) => item.id === row.id); if (asset) onSelectAsset(asset); }} className={module === "Assets" ? "clickable-row" : ""}>
+        {row.cells.map((cell, index) => <td key={`${row.id}-${index}`}>{cell}</td>)}
+        <td className="row-actions">{module === "Work Orders" && <select aria-label={t("Change status for {id}", { id: row.id })} value={data.workOrders.find((w) => w.id === row.id)?.status} onClick={(e) => e.stopPropagation()} onChange={(e) => changeStatus(row.id, e.target.value)}>{orderStatuses.map((s) => <option key={s} value={s}>{t(s)}</option>)}</select>}
+          {module === "Spare Parts" && <div className="stock-actions"><button aria-label={t("Use one part")} onClick={() => adjustStock(row.id, -1)}>−</button><button aria-label={t("Add one part")} onClick={() => adjustStock(row.id, 1)}>+</button></div>}
+          {module === "Alerts" && <Button variant="ghost" onClick={() => toggleAlert(row.id)}>{t(data.alerts.find((a) => a.id === row.id)?.read ? "Mark unread" : "Mark read")}</Button>}
+          {module === "Downtime" && data.downtime.find((x) => x.id === row.id)?.end === "" && <Button variant="secondary" onClick={() => finishDowntime(row.id)}>{t("Resolve")}</Button>}
+          {module === "Users & Roles" && canAccess(session.role, module, "edit") && <Button variant="ghost" onClick={() => changeUserRole(row.id)}>{t("Change role")}</Button>}
+          {module === "Users & Roles" && canAccess(session.role, module, "delete") && <Button variant="ghost" onClick={() => removeUser(row.id)}>{t("Remove")}</Button>}
+          {module === "Assets" && <IconArrowUpRight className="row-arrow" size={17} />}
+        </td>
+      </tr>)}</tbody></Table>}
+      {shown.length > 0 && <Pagination page={page} pages={pages} onChange={setPage} />}
+    </Card>
+    {module === "Inspections" && <Card className="inspection-history"><div className="card-heading"><div><h3>{t("Recent inspection activity")}</h3><p>{t("Work orders recorded from checklist runs")}</p></div></div><Timeline items={data.workOrders.filter((x) => x.type === "Inspection" || x.title.startsWith("Corrective action")).slice(0, 5).map((x) => ({ title: x.title, date: x.dueDate, detail: `${x.asset} · ${t(x.status)}` }))} /></Card>}
+  </div>;
+}
+
+type Row = { id: string; search: string; status?: string; priority?: string; columns: string[]; cells: ReactNode[] };
+function rowsFor(module: ModuleName, data: DemoData, session: Session, t: (key: string, values?: Record<string, string | number>) => string, formatDate: (value: Date | string) => string, formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string): Row[] {
+  if (module === "Assets") return data.assets.map((a) => ({ id: a.id, search: `${a.name} ${a.tag} ${a.category} ${a.plant} ${a.area} ${a.manufacturer}`, status: a.status, columns: [a.id, a.name, a.tag, a.category, a.plant, a.status, a.criticality], cells: [<span className="mono" key="id">{a.id}</span>, <span className="asset-name-cell" key="name"><b>{a.name}</b><small>{a.manufacturer} · {a.model}</small></span>, <span className="mono" key="tag">{a.tag}</span>, a.category, a.plant, <StatusBadge key="status">{a.status}</StatusBadge>, <Badge key="crit" tone={a.criticality === "A" ? "red" : a.criticality === "B" ? "amber" : "grey"}>{t("Class {value}", { value: a.criticality })}</Badge>] }));
+  if (module === "Work Orders") return data.workOrders.filter((w) => session.role === "Technician" ? w.assignee === session.name || w.createdBy === session.name : session.role === "Operator" ? w.createdBy === session.name : true).map((w) => ({ id: w.id, search: `${w.id} ${w.title} ${w.asset} ${w.assignee}`, status: w.status, priority: w.priority, columns: [w.id, w.title, w.asset, w.priority, w.status, w.assignee, w.dueDate], cells: [<span className="mono" key="id">{w.id}</span>, <span className="order-name-cell" key="title"><b>{w.title}</b><small>{t(w.type)} · {formatNumber(w.estimatedHours)} {t("hrs")} {t("estimated")}</small></span>, w.asset, <PriorityBadge key="priority">{w.priority}</PriorityBadge>, <StatusBadge key="status">{w.status}</StatusBadge>, w.assignee, <span className={w.dueDate < currentDate() && w.status !== "Completed" ? "overdue-date" : ""} key="due">{formatDate(w.dueDate)}</span>] }));
+  if (module === "Preventive Maintenance") return data.schedules.map((s) => ({ id: s.id, search: `${s.id} ${s.title} ${s.asset} ${s.frequency}`, status: s.status, columns: [s.id, s.title, s.asset, s.type, s.frequency, s.nextDate, s.status], cells: [<span className="mono" key="id">{s.id}</span>, <b key="title">{s.title}</b>, s.asset, <Badge key="type" tone={s.type === "Calendar" ? "blue" : "neutral"}>{t(s.type)}</Badge>, s.frequency, formatDate(s.nextDate), <StatusBadge key="status">{s.status}</StatusBadge>] }));
+  if (module === "Spare Parts") return data.parts.map((p) => ({ id: p.id, search: `${p.name} ${p.sku} ${p.location}`, status: p.stock <= p.minimum ? "Low stock" : "In stock", columns: [p.id, p.name, p.sku, String(p.stock), String(p.minimum), p.unitCost.toFixed(2), p.location], cells: [<span className="mono" key="id">{p.id}</span>, <b key="name">{p.name}</b>, <span className="mono" key="sku">{p.sku}</span>, <span className={p.stock <= p.minimum ? "stock-low" : ""} key="stock">{formatNumber(p.stock)} {t("units")}</span>, `${formatNumber(p.minimum)} ${t("units")}`, formatNumber(p.unitCost, { style: "currency", currency: "USD" }), p.location] }));
+  if (module === "Downtime") return data.downtime.map((d) => ({ id: d.id, search: `${d.id} ${d.asset} ${d.cause}`, status: d.end ? "Resolved" : "Open", columns: [d.id, d.asset, d.cause, d.start.replace("T", " "), d.end ? d.end.replace("T", " ") : "Ongoing"], cells: [<span className="mono" key="id">{d.id}</span>, <b key="asset">{d.asset}</b>, d.cause, formatDate(d.start), d.end ? formatDate(d.end) : <StatusBadge key="ongoing">Down</StatusBadge>] }));
+  if (module === "Alerts") return data.alerts.map((a) => ({ id: a.id, search: `${a.title} ${a.detail} ${a.level}`, status: a.read ? "Read" : "Unread", columns: [a.id, a.title, a.detail, a.level, a.date, a.read ? "Read" : "Unread"], cells: [<span className="mono" key="id">{a.id}</span>, <b key="title">{a.title}</b>, a.detail, <StatusBadge key="level">{a.level}</StatusBadge>, formatDate(a.date), <Badge key="read" tone={a.read ? "grey" : "blue"}>{t(a.read ? "Read" : "Unread")}</Badge>] }));
+  if (module === "Users & Roles") return data.users.map((u) => ({ id: u.id, search: `${u.name} ${u.username} ${u.role}`, status: u.role, columns: [u.id, u.name, u.username, u.role], cells: [<span className="mono" key="id">{u.id}</span>, <b key="name">{u.name}</b>, u.username, <Badge key="role" tone={u.role === "Admin" ? "purple" : u.role === "Manager" ? "blue" : "neutral"}>{t(u.role)}</Badge>] }));
+  if (module === "Inspections") return data.workOrders.filter((w) => w.type === "Inspection").map((w) => ({ id: w.id, search: `${w.id} ${w.title} ${w.asset} ${w.assignee}`, status: w.status, columns: [w.id, w.title, w.asset, w.assignee, w.dueDate, w.status], cells: [<span className="mono" key="id">{w.id}</span>, <b key="title">{w.title}</b>, w.asset, w.assignee, formatDate(w.dueDate), <StatusBadge key="status">{w.status}</StatusBadge>] }));
+  if (module === "Reports") return data.assets.map((asset) => ({ id: asset.id, search: `${asset.id} ${asset.name} ${asset.plant}`, status: asset.status, columns: [asset.id, asset.name, asset.plant, String(data.workOrders.filter((w) => w.asset === asset.name).length), data.downtime.filter((d) => d.asset === asset.name).length.toString(), asset.status], cells: [<span className="mono" key="id">{asset.id}</span>, <b key="name">{asset.name}</b>, asset.plant, formatNumber(data.workOrders.filter((w) => w.asset === asset.name).length), formatNumber(data.downtime.filter((d) => d.asset === asset.name).length), <StatusBadge key="status">{asset.status}</StatusBadge>] }));
+  return [];
+}
+function columnHeads(module: ModuleName) {
+  const heads: Partial<Record<ModuleName, string[]>> = {
+    Assets: ["Asset ID", "Asset", "Tag", "Category", "Plant", "Status", "Criticality"],
+    "Work Orders": ["Order", "Work description", "Asset", "Priority", "Status", "Assignee", "Due date"],
+    "Preventive Maintenance": ["Schedule", "Plan", "Asset", "Type", "Frequency", "Next due", "Status"],
+    "Spare Parts": ["Part ID", "Part", "SKU", "In stock", "Minimum", "Unit cost", "Location"],
+    Downtime: ["Event", "Asset", "Cause", "Started", "Ended"],
+    Alerts: ["Alert", "Title", "Details", "Level", "Received", "State"],
+    "Users & Roles": ["User ID", "Name", "Username", "Role"],
+    Inspections: ["Run", "Checklist", "Asset", "Assigned to", "Date", "Status"],
+    Reports: ["Asset", "Name", "Plant", "Work orders", "Events", "Status"],
+  };
+  return heads[module] || [];
+}
+
+function CreateForm({ module, data, onSubmit, onCancel }: { module: ModuleName; data: DemoData; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void }) {
+  const assetOptions = data.assets.filter((a) => a.status !== "Retired").map((a) => a.name);
+  const fields: FieldDef[] = module === "Assets" ? [
+    { key: "name", label: "Asset name", required: true }, { key: "tag", label: "Asset tag", required: true }, { key: "category", label: "Category", required: true }, { key: "plant", label: "Plant", options: data.plants }, { key: "area", label: "Area", options: data.areas }, { key: "manufacturer", label: "Manufacturer" }, { key: "model", label: "Model" }, { key: "serial", label: "Serial number" }, { key: "installDate", label: "Install date", type: "date" }, { key: "criticality", label: "Criticality", options: ["A", "B", "C"] }, { key: "meter", label: "Meter reading", type: "number" },
+  ] : module === "Work Orders" ? [
+    { key: "title", label: "Work order title", required: true }, { key: "asset", label: "Asset", required: true, options: assetOptions }, { key: "type", label: "Work type", options: ["Corrective", "Preventive", "Inspection"] }, { key: "priority", label: "Priority", options: ["Low", "Medium", "High", "Critical"] }, { key: "assignee", label: "Assignee", options: data.users.filter((u) => u.role === "Technician" || u.role === "Manager").map((u) => u.name) }, { key: "dueDate", label: "Due date", type: "date" }, { key: "estimatedHours", label: "Estimated hours", type: "number" },
+  ] : module === "Preventive Maintenance" ? [
+    { key: "title", label: "Schedule name", required: true }, { key: "asset", label: "Asset", options: assetOptions }, { key: "scheduleType", label: "Schedule type", options: ["Calendar", "Usage"] }, { key: "frequency", label: "Frequency", required: true }, { key: "nextDate", label: "Next due", type: "date" },
+  ] : module === "Spare Parts" ? [
+    { key: "name", label: "Part name", required: true }, { key: "sku", label: "SKU", required: true }, { key: "stock", label: "Current stock", type: "number", required: true }, { key: "minimum", label: "Minimum stock level", type: "number", required: true }, { key: "unitCost", label: "Unit cost", type: "number", required: true }, { key: "location", label: "Storage location" },
+  ] : module === "Downtime" ? [
+    { key: "asset", label: "Asset", options: assetOptions }, { key: "cause", label: "Failure cause", required: true }, { key: "date", label: "Date", type: "date" }, { key: "time", label: "Start time", type: "time" },
+  ] : module === "Users & Roles" ? [
+    { key: "name", label: "Full name", required: true }, { key: "username", label: "Username", required: true }, { key: "password", label: "Password", required: true }, { key: "role", label: "Role", options: ["Admin", "Manager", "Technician", "Operator"] },
+  ] : module === "Inspections" ? [
+    { key: "title", label: "Checklist item", required: true }, { key: "asset", label: "Asset", options: assetOptions }, { key: "result", label: "Result", options: ["Pass", "Fail"] }, { key: "notes", label: "Notes" },
+  ] : [];
+  const { t } = useLocale();
+  return <form className="record-form" onSubmit={onSubmit}><div className="form-grid">{fields.map((field) => <label key={field.key} className={`form-label ${field.key === "notes" ? "full-field" : ""}`}>{t(field.label)}{field.options ? <Select name={field.key} required={field.required}>{field.options.map((option) => <option key={option} value={option}>{t(option)}</option>)}</Select> : field.key === "notes" ? <Textarea name={field.key} rows={3} /> : <Input name={field.key} type={field.key === "password" ? "password" : (field.type || "text")} required={field.required} min={field.type === "number" ? 0 : undefined} defaultValue={field.type === "date" ? currentDate() : undefined} />}</label>)}</div><div className="dialog-actions"><Button type="button" variant="secondary" onClick={onCancel}>{t("action.cancel")}</Button><Button type="submit"><IconCheck size={17} /> {t("Save record")}</Button></div></form>;
+}
+
+function Settings({ data, updateData, theme, setTheme, resetOpen, canEdit }: { data: DemoData; updateData: (update: (previous: DemoData) => DemoData) => void; theme: string; setTheme: (value: string) => void; resetOpen: () => void; canEdit: boolean }) {
+  const { t, formatNumber } = useLocale();
+  const [plant, setPlant] = useState("");
+  const [area, setArea] = useState("");
+  const addPlant = (e: FormEvent) => { e.preventDefault(); if (!canEdit || !plant.trim()) return; updateData((p) => ({ ...p, plants: [...p.plants, plant.trim()] })); setPlant(""); toast.success(t("Plant added.")); };
+  const addArea = (e: FormEvent) => { e.preventDefault(); if (!canEdit || !area.trim()) return; updateData((p) => ({ ...p, areas: [...p.areas, area.trim()] })); setArea(""); toast.success(t("Area added.")); };
+  return <div className="settings-grid"><Card className="settings-card"><div className="settings-heading"><span className="settings-icon"><IconSun size={19} /></span><div><h3>{t("Appearance")}</h3><p>{t("Choose how MaintainXpert looks on this device.")}</p></div></div><ThemeToggle theme={theme} setTheme={setTheme} /></Card>
+    <Card className="settings-card"><div className="settings-heading"><span className="settings-icon"><IconBuildingFactory2 size={19} /></span><div><h3>{t("Plants and areas")}</h3><p>{t("Organize equipment by facility and location.")}</p></div></div><div className="settings-lists"><div><b>{t("Plants")}</b>{data.plants.map((item) => <span key={item}>{item}</span>)}{canEdit && <form className="inline-add" onSubmit={addPlant}><Input aria-label={t("New plant name")} placeholder={t("New plant name")} value={plant} onChange={(e) => setPlant(e.target.value)} /><Button type="submit" variant="secondary" disabled={!plant.trim()}><IconPlus size={16} /> {t("action.add")}</Button></form>}</div><div><b>{t("Areas")}</b>{data.areas.map((item) => <span key={item}>{item}</span>)}{canEdit && <form className="inline-add" onSubmit={addArea}><Input aria-label={t("New area name")} placeholder={t("New area name")} value={area} onChange={(e) => setArea(e.target.value)} /><Button type="submit" variant="secondary" disabled={!area.trim()}><IconPlus size={16} /> {t("action.add")}</Button></form>}</div></div></Card>
+    <Card className="settings-card settings-profile"><div className="settings-heading"><span className="settings-icon"><IconUsers size={19} /></span><div><h3>{t("Demo workspace")}</h3><p>{t("Local-only demo data stored in this browser.")}</p></div></div><div className="settings-facts"><span>{t("Assets")}<b>{formatNumber(data.assets.length)}</b></span><span>{t("Work orders")}<b>{formatNumber(data.workOrders.length)}</b></span><span>{t("Team members")}<b>{formatNumber(data.users.length)}</b></span></div>{canEdit && <Button variant="danger" onClick={resetOpen}><IconRefresh size={17} /> {t("action.reset")}</Button>}</Card></div>;
+}
+
+function getDescription(module: ModuleName) {
+  const descriptions: Record<ModuleName, string> = {
+    Dashboard: "A clear view of your operations, maintenance and equipment health.",
+    Assets: "Track equipment, condition, and service history across your plants.",
+    "Work Orders": "Coordinate repairs, inspections, and planned work from one queue.",
+    "Preventive Maintenance": "Keep recurring maintenance predictable and on schedule.",
+    Inspections: "Run equipment checklists and capture failed items for follow-up.",
+    "Spare Parts": "Monitor inventory levels and keep essential parts available.",
+    Downtime: "Understand equipment interruptions and reduce lost production time.",
+    Alerts: "Review asset risks, overdue work, and inventory notifications.",
+    Reports: "Measure reliability, maintenance performance, and cost by asset.",
+    "Users & Roles": "Manage workspace members and their access to maintenance work.",
+    Settings: "Configure this demo workspace and your display preferences.",
+  };
+  return descriptions[module];
+}
+function getCreateLabel(module: ModuleName, t: (key: string) => string) {
+  const labels: Partial<Record<ModuleName, string>> = { Assets: "Add asset", "Work Orders": "action.newWorkOrder", "Preventive Maintenance": "Create PM schedule", Inspections: "Run inspection", "Spare Parts": "Add part", Downtime: "Log downtime", "Users & Roles": "Add user" };
+  return t(labels[module] || "Add record");
+}
+function exportCsv(data: DemoData, filter: string) {
+  const rows = data.workOrders.filter((item) => filter === "All" || item.status === filter);
+  const escape = (value: string) => `"${value.replaceAll('"', '""')}"`;
+  const contents = [["Work order", "Title", "Asset", "Type", "Priority", "Status", "Assignee", "Due date", "Estimated hours", "Actual hours"].map(escape).join(","), ...rows.map((item) => [item.id, item.title, item.asset, item.type, item.priority, item.status, item.assignee, item.dueDate, String(item.estimatedHours), String(item.actualHours)].map(escape).join(","))].join("\r\n");
+  const url = URL.createObjectURL(new Blob([contents], { type: "text/csv;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url; anchor.download = "equipexpert-work-orders.csv"; anchor.click(); URL.revokeObjectURL(url);
+  toast.success("Filtered report exported.");
+}

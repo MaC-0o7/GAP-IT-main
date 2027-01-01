@@ -15,6 +15,7 @@ import Image from "next/image";
 import { IconMenu2, IconX } from "@tabler/icons-react";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/i18n/provider";
+import { LogoLink } from "@/components/LogoLink";
 
 type SidebarContextValue = {
   open: boolean;
@@ -228,9 +229,9 @@ function MobileSidebar({
 
   return (
     <div className="glass-header flex h-14 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)]/90 px-4 backdrop-blur-xl md:hidden">
-      <a aria-label="GAP-IT Overview" className="flex items-center" href="/workspace">
+      <LogoLink alternateHref="/maintainxepert/login" aria-label="GAP-IT Overview" className="flex items-center" href="/workspace">
         <BrandLogo className="h-auto w-[120px]" />
-      </a>
+      </LogoLink>
       <button
         aria-expanded={panelOpen}
         aria-label={panelOpen ? actualCloseLabel : actualMenuLabel}
@@ -250,9 +251,9 @@ function MobileSidebar({
             transition={{ duration: 0.25, ease: "easeInOut" }}
           >
             <div className="mb-7 flex items-center justify-between">
-              <a aria-label="GAP-IT Overview" className="flex items-center" href="/workspace">
+              <LogoLink alternateHref="/maintainxepert/login" aria-label="GAP-IT Overview" className="flex items-center" href="/workspace">
                 <BrandLogo className="h-auto w-[120px]" />
-              </a>
+              </LogoLink>
               <button
                 aria-label={actualCloseLabel}
                 className="inline-flex size-10 items-center justify-center rounded-lg text-slate-600 transition hover:bg-blue-50 hover:text-blue-800"

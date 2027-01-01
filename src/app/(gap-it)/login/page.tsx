@@ -9,6 +9,7 @@ import BorderGlow from "@/components/reactbits/BorderGlow/BorderGlow";
 import { LoadingScreen } from "@/components/auth/loading-screen";
 import { LanguageSelector } from "@/components/ui/language-selector";
 import { BrandLogo } from "@/components/ui/sidebar";
+import { LogoLink } from "@/components/LogoLink";
 import { useT } from "@/lib/i18n/provider";
 import { authenticateDemoAccount, demoAccounts } from "@/lib/auth/demo-accounts";
 import { clearDemoSession, readDemoSession, saveDemoSession } from "@/lib/auth/session";
@@ -122,9 +123,9 @@ export default function LoginPage() {
   return (
     <main className="login-page relative z-10 isolate flex min-h-dvh flex-col overflow-hidden bg-transparent px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] text-[var(--text)]">
       <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between gap-3">
-        <Link aria-label="GAP-IT home" className="shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" href="/">
+        <LogoLink alternateHref="/maintainxepert/login" aria-label="GAP-IT home" className="shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]" href="/">
           <BrandLogo className="h-auto w-[clamp(100px,16vw,150px)]" />
-        </Link>
+        </LogoLink>
         <div className="flex items-center gap-2">
           <LanguageSelector />
           <AnimatedThemeToggler isDark={isDark} label={t("shell.switchTheme", { theme: t(isDark ? "shell.light" : "shell.dark") })} onToggle={toggleTheme} />

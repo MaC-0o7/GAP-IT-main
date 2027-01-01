@@ -91,6 +91,7 @@ const ScrambledText: React.FC<ScrambledTextProps> = ({
   const textKey = typeof children === 'string' ? children : undefined;
   const accessibleText = typeof children === 'string' ? children : undefined;
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [lowPower, setLowPower] = useState(false);
 
   const [fontsReady, setFontsReady] = useState(
     () => typeof document === 'undefined' || !document.fonts || document.fonts.status === 'loaded'
@@ -113,10 +114,25 @@ const ScrambledText: React.FC<ScrambledTextProps> = ({
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const updatePreference = () => setReducedMotion(preference.matches);
+    const capabilities = navigator as Navigator & {
+      connection?: EventTarget & { saveData?: boolean };
+      deviceMemory?: number;
+    };
+    const updatePreference = () => {
+      setReducedMotion(preference.matches);
+      setLowPower(
+        capabilities.connection?.saveData === true ||
+          (typeof capabilities.deviceMemory === 'number' && capabilities.deviceMemory <= 4) ||
+          (typeof capabilities.hardwareConcurrency === 'number' && capabilities.hardwareConcurrency <= 4)
+      );
+    };
     updatePreference();
     preference.addEventListener('change', updatePreference);
-    return () => preference.removeEventListener('change', updatePreference);
+    capabilities.connection?.addEventListener('change', updatePreference);
+    return () => {
+      preference.removeEventListener('change', updatePreference);
+      capabilities.connection?.removeEventListener('change', updatePreference);
+    };
   }, []);
 
   useIsomorphicLayoutEffect(() => {
@@ -124,7 +140,10 @@ const ScrambledText: React.FC<ScrambledTextProps> = ({
     const textEl = textRef.current;
     if (!root || !textEl || !fontsReady) return;
 
-    const reduce = reducedMotion || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduce =
+      lowPower ||
+      reducedMotion ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce) return;
 
     const wordLanguages = new Set(['hi', 'te', 'ta', 'kn', 'ml']);
